@@ -9,6 +9,11 @@ export default function AuthLayout() {
         headerShown: false,
         contentStyle: { backgroundColor: COLORS.canvas },
       }}
-    />
+    >
+      <Stack.Screen name="welcome" options={{ gestureEnabled: false }} />
+      <Stack.Screen name="sign-in" />
+      <Stack.Screen name="sign-up" />
+      <Stack.Screen name="forgot-password" />
+    </Stack>
   );
 }
