@@ -72,6 +72,9 @@ export const ROUTES = {
 export type RouteKey = keyof typeof ROUTES;
 export type AppRoutePath = (typeof ROUTES)[RouteKey];
 
+/** Dev-only route directory moved out of `/` once Splash took over root index. */
+export const DEV_ROUTES_PATH = "/(showcase)/dev-routes" as const;
+
 export interface RouteParamMap {
   [ROUTES.homeDashboard]: { mode?: "guest" };
   [ROUTES.competitiveProfile]: { mode?: "guest" };
