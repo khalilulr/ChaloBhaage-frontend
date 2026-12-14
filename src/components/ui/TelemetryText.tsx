@@ -20,9 +20,7 @@ export function TelemetryText({
 }: TelemetryTextProps) {
   const tokenStyle = TYPOGRAPHY[variant];
   const isDisplayVariant =
-    variant === "displayHero" ||
-    variant === "displayHeroMobile" ||
-    variant === "displayStat";
+    variant === "displayHero" || variant === "displayHeroMobile" || variant === "displayStat";
 
   return (
     <Text

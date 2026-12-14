@@ -24,25 +24,21 @@ export function GlobalStateBanner({
   const borderColor = isError ? COLORS.error : COLORS.warning;
   const accentColor = isError ? COLORS.error : COLORS.warning;
   const iconName =
-    variant === "offline"
-      ? "wifi-off"
-      : variant === "gpsLost"
-      ? "gps-off"
-      : "cloud-off";
+    variant === "offline" ? "wifi-off" : variant === "gpsLost" ? "gps-off" : "cloud-off";
 
   const defaultTitle =
     variant === "offline"
       ? "You're offline"
       : variant === "gpsLost"
-      ? "Signal lost, keep moving, we'll fill the gap"
-      : "Server error";
+        ? "Signal lost, keep moving, we'll fill the gap"
+        : "Server error";
 
   const defaultDesc =
     variant === "offline"
       ? "New runs and walks are saved locally."
       : variant === "serverError"
-      ? "We could not reach ChaloBhaage servers. Try again."
-      : undefined;
+        ? "We could not reach ChaloBhaage servers. Try again."
+        : undefined;
 
   return (
     <View
@@ -62,7 +58,7 @@ export function GlobalStateBanner({
           <TelemetryText variant="bodyMd" color={accentColor} style={{ fontWeight: "600" }}>
             {title ?? defaultTitle}
           </TelemetryText>
-          {description ?? defaultDesc ? (
+          {(description ?? defaultDesc) ? (
             <TelemetryText variant="bodySm" color={COLORS.textSecondary}>
               {description ?? defaultDesc}
             </TelemetryText>
@@ -70,9 +66,7 @@ export function GlobalStateBanner({
         </View>
       </View>
 
-      {onRetry ? (
-        <Button variant="secondary" fullWidth label="Retry" onPress={onRetry} />
-      ) : null}
+      {onRetry ? <Button variant="secondary" fullWidth label="Retry" onPress={onRetry} /> : null}
     </View>
   );
 }

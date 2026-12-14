@@ -57,7 +57,9 @@ export const useAppStore = create<AppState>()(
         set((state) => ({
           isAuthenticated: true,
           isGuestMode: false,
-          userDisplayName: displayName ?? (state.userDisplayName === "Guest" ? "Aarav Sharma" : state.userDisplayName),
+          userDisplayName:
+            displayName ??
+            (state.userDisplayName === "Guest" ? "Aarav Sharma" : state.userDisplayName),
         })),
 
       mergeGuestProgress: () =>
@@ -65,7 +67,8 @@ export const useAppStore = create<AppState>()(
           isAuthenticated: true,
           isGuestMode: false,
           hasGuestData: false,
-          userDisplayName: state.userDisplayName === "Guest" ? "Aarav Sharma" : state.userDisplayName,
+          userDisplayName:
+            state.userDisplayName === "Guest" ? "Aarav Sharma" : state.userDisplayName,
         })),
 
       clearGuestFlags: () =>

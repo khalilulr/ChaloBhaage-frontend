@@ -30,12 +30,7 @@ export function AppBottomSheet({
 }: AppBottomSheetProps) {
   const renderBackdrop = useCallback(
     (props: BottomSheetBackdropProps) => (
-      <BottomSheetBackdrop
-        {...props}
-        appearsOnIndex={0}
-        disappearsOnIndex={-1}
-        opacity={0.8}
-      />
+      <BottomSheetBackdrop {...props} appearsOnIndex={0} disappearsOnIndex={-1} opacity={0.8} />
     ),
     []
   );
@@ -85,13 +80,7 @@ export function AppBottomSheet({
               variant="icon"
               accessibilityLabel={`Close ${title}`}
               onPress={() => sheetRef.current?.dismiss()}
-              leftIcon={
-                <MaterialIcons
-                  name="close"
-                  size={20}
-                  color={COLORS.textSecondary}
-                />
-              }
+              leftIcon={<MaterialIcons name="close" size={20} color={COLORS.textSecondary} />}
             />
           </View>
         ) : null}

@@ -60,7 +60,12 @@ export function ProgressRing({
           strokeLinecap="round"
         />
       </Svg>
-      <TelemetryText variant="bodyMd" color={COLORS.textPrimary} tabular style={{ fontWeight: "700" }}>
+      <TelemetryText
+        variant="bodyMd"
+        color={COLORS.textPrimary}
+        tabular
+        style={{ fontWeight: "700" }}
+      >
         {label ?? `${Math.round(clamped)}%`}
       </TelemetryText>
     </View>

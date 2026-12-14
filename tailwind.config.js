@@ -62,10 +62,19 @@ module.exports = {
         label: ["PlusJakartaSans_600SemiBold", "Plus Jakarta Sans", "sans-serif"],
       },
       fontSize: {
-        "display-hero": ["48px", { lineHeight: "52px", letterSpacing: "-0.5px", fontWeight: "800" }],
-        "display-hero-mobile": ["32px", { lineHeight: "36px", letterSpacing: "-0.25px", fontWeight: "800" }],
+        "display-hero": [
+          "48px",
+          { lineHeight: "52px", letterSpacing: "-0.5px", fontWeight: "800" },
+        ],
+        "display-hero-mobile": [
+          "32px",
+          { lineHeight: "36px", letterSpacing: "-0.25px", fontWeight: "800" },
+        ],
         "display-stat": ["32px", { lineHeight: "36px", letterSpacing: "0px", fontWeight: "700" }],
-        "headline-lg": ["24px", { lineHeight: "30px", letterSpacing: "-0.25px", fontWeight: "700" }],
+        "headline-lg": [
+          "24px",
+          { lineHeight: "30px", letterSpacing: "-0.25px", fontWeight: "700" },
+        ],
         "headline-md": ["18px", { lineHeight: "24px", letterSpacing: "0px", fontWeight: "600" }],
         "body-md": ["15px", { lineHeight: "22px", letterSpacing: "0px", fontWeight: "500" }],
         "body-sm": ["13px", { lineHeight: "18px", letterSpacing: "0px", fontWeight: "400" }],

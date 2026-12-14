@@ -13,19 +13,9 @@ export interface EmptyStateProps {
   onAction?: () => void;
 }
 
-export function EmptyState({
-  icon,
-  title,
-  description,
-  actionLabel,
-  onAction,
-}: EmptyStateProps) {
+export function EmptyState({ icon, title, description, actionLabel, onAction }: EmptyStateProps) {
   return (
-    <Card
-      variant="surface"
-      padding={SPACING.lg}
-      style={{ alignItems: "center", gap: SPACING.sm }}
-    >
+    <Card variant="surface" padding={SPACING.lg} style={{ alignItems: "center", gap: SPACING.sm }}>
       <View
         style={{
           width: 48,

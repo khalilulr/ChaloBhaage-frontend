@@ -40,10 +40,7 @@ export function ScreenContainer({
   );
 
   return (
-    <SafeAreaView
-      edges={edges}
-      style={[{ flex: 1, backgroundColor: COLORS.canvas }, style]}
-    >
+    <SafeAreaView edges={edges} style={[{ flex: 1, backgroundColor: COLORS.canvas }, style]}>
       {scrollable ? (
         <ScrollView
           showsVerticalScrollIndicator={false}

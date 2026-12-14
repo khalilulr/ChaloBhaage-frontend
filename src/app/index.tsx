@@ -20,8 +20,7 @@ import { COLORS, SPACING } from "@/theme/tokens";
 export default function Phase1IndexScreen() {
   const router = useRouter();
   const sheetRef = useRef<BottomSheetModal>(null);
-  const { isGuestMode, hasGuestData, enterGuestMode, clearGuestFlags } =
-    useAppStore();
+  const { isGuestMode, hasGuestData, enterGuestMode, clearGuestFlags } = useAppStore();
 
   return (
     <ScreenContainer>
@@ -64,9 +63,7 @@ export default function Phase1IndexScreen() {
           <Button
             variant="secondary"
             label={isGuestMode ? "Clear Guest" : "Test Guest"}
-            onPress={() =>
-              isGuestMode ? clearGuestFlags() : enterGuestMode()
-            }
+            onPress={() => (isGuestMode ? clearGuestFlags() : enterGuestMode())}
             style={{ flex: 1 }}
           />
         </View>
@@ -86,9 +83,7 @@ export default function Phase1IndexScreen() {
         variant="ghost"
         fullWidth
         label="Open Bottom Sheet Demo"
-        leftIcon={
-          <MaterialIcons name="layers" size={18} color={COLORS.primary} />
-        }
+        leftIcon={<MaterialIcons name="layers" size={18} color={COLORS.primary} />}
         onPress={() => sheetRef.current?.present()}
       />
 
@@ -118,13 +113,7 @@ export default function Phase1IndexScreen() {
               </TelemetryText>
             </View>
             <Badge
-              label={
-                item.isSoloTracking
-                  ? "SOLO"
-                  : item.hasBottomTabBar
-                  ? "TAB"
-                  : "STACK"
-              }
+              label={item.isSoloTracking ? "SOLO" : item.hasBottomTabBar ? "TAB" : "STACK"}
               variant={item.isSoloTracking ? "streak" : "neutral"}
             />
           </Card>

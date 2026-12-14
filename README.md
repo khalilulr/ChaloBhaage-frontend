@@ -7,11 +7,13 @@ Production React Native conversion of the 44-screen **ChaloBhaage** Kinetic Volt
 ## Setup
 
 ### Prerequisites
+
 - **Node.js** >= 20 (tested on `v22.19.0`) and **npm** >= 10
 - **Expo CLI** (via `npx expo`)
 - For native map & background GPS testing: Android Studio / Xcode and an **Expo Dev Build** (see below)
 
 ### Install & Environment Variables
+
 1. Install dependencies:
    ```bash
    npm install
@@ -29,16 +31,16 @@ Production React Native conversion of the 44-screen **ChaloBhaage** Kinetic Volt
 
 ## Run & Quality Scripts
 
-| Script | Command | Purpose |
-|---|---|---|
-| `npm start` | `expo start` | Start Metro bundler (interactive target picker) |
-| `npm run web` | `expo start --web` | Launch web build in browser |
-| `npm run android` | `expo start --android` | Launch on Android emulator / dev build |
-| `npm run ios` | `expo start --ios` | Launch on iOS simulator / dev build (macOS) |
-| `npm run typecheck` | `tsc --noEmit` | Run strict TypeScript check |
-| `npm run lint` | `expo lint` | Run ESLint (`eslint-config-expo`) |
-| `npm run format` | `prettier --write .` | Format codebase with Prettier |
-| `npm run format:check` | `prettier --check .` | Verify Prettier formatting |
+| Script                 | Command                | Purpose                                         |
+| ---------------------- | ---------------------- | ----------------------------------------------- |
+| `npm start`            | `expo start`           | Start Metro bundler (interactive target picker) |
+| `npm run web`          | `expo start --web`     | Launch web build in browser                     |
+| `npm run android`      | `expo start --android` | Launch on Android emulator / dev build          |
+| `npm run ios`          | `expo start --ios`     | Launch on iOS simulator / dev build (macOS)     |
+| `npm run typecheck`    | `tsc --noEmit`         | Run strict TypeScript check                     |
+| `npm run lint`         | `expo lint`            | Run ESLint (`eslint-config-expo`)               |
+| `npm run format`       | `prettier --write .`   | Format codebase with Prettier                   |
+| `npm run format:check` | `prettier --check .`   | Verify Prettier formatting                      |
 
 ---
 

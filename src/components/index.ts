@@ -32,10 +32,7 @@ export { ConfirmModal } from "./feedback/ConfirmModal";
 export type { ConfirmModalProps } from "./feedback/ConfirmModal";
 
 export { GlobalStateBanner } from "./feedback/GlobalStateBanner";
-export type {
-  GlobalStateBannerProps,
-  GlobalStateVariant,
-} from "./feedback/GlobalStateBanner";
+export type { GlobalStateBannerProps, GlobalStateVariant } from "./feedback/GlobalStateBanner";
 
 export { EmptyState } from "./feedback/EmptyState";
 export type { EmptyStateProps } from "./feedback/EmptyState";

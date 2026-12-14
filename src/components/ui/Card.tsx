@@ -1,11 +1,5 @@
 import React from "react";
-import {
-  Pressable,
-  View,
-  type StyleProp,
-  type ViewProps,
-  type ViewStyle,
-} from "react-native";
+import { Pressable, View, type StyleProp, type ViewProps, type ViewStyle } from "react-native";
 import { COLORS, RADII, SPACING } from "@/theme/tokens";
 
 export type CardVariant = "surface" | "elevated" | "canvas";

@@ -4,14 +4,7 @@ import { COLORS, RADII } from "@/theme/tokens";
 import { TelemetryText } from "./TelemetryText";
 
 export type BadgeVariant =
-  | "pro"
-  | "success"
-  | "warning"
-  | "error"
-  | "cyan"
-  | "streak"
-  | "coins"
-  | "neutral";
+  "pro" | "success" | "warning" | "error" | "cyan" | "streak" | "coins" | "neutral";
 
 export interface BadgeProps {
   label: string;
@@ -21,10 +14,7 @@ export interface BadgeProps {
   style?: ViewStyle;
 }
 
-const BADGE_PALETTE: Record<
-  BadgeVariant,
-  { bg: string; text: string; border?: string }
-> = {
+const BADGE_PALETTE: Record<BadgeVariant, { bg: string; text: string; border?: string }> = {
   pro: { bg: COLORS.royalGold, text: COLORS.onRoyalGold },
   success: { bg: COLORS.success, text: COLORS.onSuccess },
   warning: { bg: COLORS.warning, text: COLORS.onWarning },
@@ -51,13 +41,7 @@ const BADGE_PALETTE: Record<
   },
 };
 
-export function Badge({
-  label,
-  variant = "neutral",
-  icon,
-  onPress,
-  style,
-}: BadgeProps) {
+export function Badge({ label, variant = "neutral", icon, onPress, style }: BadgeProps) {
   const palette = BADGE_PALETTE[variant];
   const containerStyle: ViewStyle = {
     flexDirection: "row",
@@ -74,12 +58,7 @@ export function Badge({
   const content = (
     <>
       {icon}
-      <TelemetryText
-        variant="labelSm"
-        color={palette.text}
-        tabular
-        uppercase
-      >
+      <TelemetryText variant="labelSm" color={palette.text} tabular uppercase>
         {label}
       </TelemetryText>
     </>

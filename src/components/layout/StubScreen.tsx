@@ -78,8 +78,8 @@ export function StubScreen({ routeKey, paramsSummary }: StubScreenProps) {
           meta?.isSoloTracking
             ? "Solo tracking screen: no bottom tab bar; requires top-left back button with leave confirmation."
             : meta?.hasBottomTabBar
-            ? "Renders inside the 4-tab main shell."
-            : "Full-screen stack or modal route without bottom tab bar.",
+              ? "Renders inside the 4-tab main shell."
+              : "Full-screen stack or modal route without bottom tab bar.",
         ]}
       />
     </ScreenContainer>

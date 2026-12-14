@@ -58,13 +58,7 @@ export function ScreenHeader({
             variant="icon"
             accessibilityLabel={backLabel}
             onPress={handleBack}
-            leftIcon={
-              <MaterialIcons
-                name="arrow-back"
-                size={20}
-                color={COLORS.onElevated}
-              />
-            }
+            leftIcon={<MaterialIcons name="arrow-back" size={20} color={COLORS.onElevated} />}
           />
         ) : null}
 

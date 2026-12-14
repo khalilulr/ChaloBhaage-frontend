@@ -10,13 +10,7 @@ import { COLORS, MIN_TOUCH_TARGET, RADII } from "@/theme/tokens";
 import { TelemetryText } from "./TelemetryText";
 
 export type ButtonVariant =
-  | "primary"
-  | "secondary"
-  | "cyan"
-  | "orange"
-  | "danger"
-  | "ghost"
-  | "icon";
+  "primary" | "secondary" | "cyan" | "orange" | "danger" | "ghost" | "icon";
 
 export interface ButtonProps extends Omit<PressableProps, "style"> {
   label?: string;
@@ -121,11 +115,7 @@ export function Button({
         <>
           {leftIcon}
           {label ? (
-            <TelemetryText
-              variant="bodyMd"
-              color={palette.text}
-              style={{ fontWeight: "700" }}
-            >
+            <TelemetryText variant="bodyMd" color={palette.text} style={{ fontWeight: "700" }}>
               {label}
             </TelemetryText>
           ) : null}
