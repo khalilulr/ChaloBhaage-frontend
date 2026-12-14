@@ -49,7 +49,7 @@ export default function WelcomeScreen() {
   const router = useRouter();
   const enterGuestMode = useAppStore((s) => s.enterGuestMode);
   const { width } = useWindowDimensions();
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const [activeSlide, setActiveSlide] = useState(0);
 
   // Rule: Do not allow Android hardware back button to return to Splash from Welcome.

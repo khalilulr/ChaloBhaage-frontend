@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef } from "react";
 import { Pressable, View } from "react-native";
-import { useRouter } from "expo-router";
+import { useRouter, type Href } from "expo-router";
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -76,7 +76,7 @@ export default function SplashScreen() {
         onPress={navigateNext}
         onLongPress={() => {
           navigatedRef.current = true;
-          router.push(DEV_ROUTES_PATH);
+          router.push(DEV_ROUTES_PATH as Href);
         }}
         style={{ alignItems: "center", gap: SPACING.md }}
       >

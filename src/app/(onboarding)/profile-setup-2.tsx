@@ -1,12 +1,5 @@
-import React, { useMemo, useRef, useState } from "react";
-import {
-  KeyboardAvoidingView,
-  PanResponder,
-  Platform,
-  Pressable,
-  TextInput,
-  View,
-} from "react-native";
+import React, { useState } from "react";
+import { KeyboardAvoidingView, Platform, Pressable, TextInput, View } from "react-native";
 import { useRouter } from "expo-router";
 import { MaterialIcons } from "@expo/vector-icons";
 import { Button, Card, ScreenContainer, TelemetryText } from "@/components";
@@ -37,27 +30,15 @@ export default function ProfileSetupStep2Screen() {
   const [birthYear, setBirthYear] = useState(storedBirthYear);
   const [birthFocused, setBirthFocused] = useState(false);
 
-  const trackWidthRef = useRef(280);
+  const [trackWidth, setTrackWidth] = useState(280);
 
   const updateHeightFromX = (locationX: number) => {
     if (heightSkipped) return;
-    const width = Math.max(1, trackWidthRef.current);
+    const width = Math.max(1, trackWidth);
     const ratio = Math.max(0, Math.min(1, locationX / width));
     const nextCm = Math.round(MIN_CM + ratio * (MAX_CM - MIN_CM));
     setHeightCm(nextCm);
   };
-
-  const panResponder = useMemo(
-    () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => !heightSkipped,
-        onMoveShouldSetPanResponder: () => !heightSkipped,
-        onPanResponderGrant: (evt) => updateHeightFromX(evt.nativeEvent.locationX),
-        onPanResponderMove: (evt) => updateHeightFromX(evt.nativeEvent.locationX),
-      }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [heightSkipped]
-  );
 
   const progressRatio = (heightCm - MIN_CM) / (MAX_CM - MIN_CM);
 
@@ -269,9 +250,12 @@ export default function ProfileSetupStep2Screen() {
                 </Pressable>
 
                 <View
-                  {...panResponder.panHandlers}
+                  onStartShouldSetResponder={() => !heightSkipped}
+                  onMoveShouldSetResponder={() => !heightSkipped}
+                  onResponderGrant={(e) => updateHeightFromX(e.nativeEvent.locationX)}
+                  onResponderMove={(e) => updateHeightFromX(e.nativeEvent.locationX)}
                   onLayout={(e) => {
-                    trackWidthRef.current = e.nativeEvent.layout.width;
+                    setTrackWidth(e.nativeEvent.layout.width);
                   }}
                   style={{
                     flex: 1,
