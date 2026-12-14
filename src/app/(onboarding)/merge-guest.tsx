@@ -1,6 +1,274 @@
-import React from "react";
-import { StubScreen } from "@/components/layout/StubScreen";
+import React, { useCallback, useState } from "react";
+import { BackHandler, View } from "react-native";
+import { useFocusEffect, useRouter } from "expo-router";
+import { MaterialIcons } from "@expo/vector-icons";
+import { Button, Card, ScreenContainer, TelemetryText } from "@/components";
+import { MOCK_GUEST_SUMMARY } from "@/mocks";
+import { ROUTES } from "@/navigation/routes";
+import { mockAuthService } from "@/services/auth";
+import { useAppStore } from "@/stores/useAppStore";
+import { COLORS, RADII, SPACING } from "@/theme/tokens";
 
-export default function Screen() {
-  return <StubScreen routeKey="mergeGuestData" />;
+type MergeViewState = "prompt" | "success" | "failure";
+
+export default function MergeGuestDataScreen() {
+  const router = useRouter();
+  const mergeGuestProgress = useAppStore((s) => s.mergeGuestProgress);
+  const clearGuestFlags = useAppStore((s) => s.clearGuestFlags);
+  const signInAsUser = useAppStore((s) => s.signInAsUser);
+
+  const [viewState, setViewState] = useState<MergeViewState>("prompt");
+  const [submitting, setSubmitting] = useState(false);
+
+  // Rule: Prevent Android hardware back out of guest-merge flow mid-way.
+  useFocusEffect(
+    useCallback(() => {
+      const sub = BackHandler.addEventListener("hardwareBackPress", () => true);
+      return () => sub.remove();
+    }, [])
+  );
+
+  const handleStartFreshOrClose = () => {
+    clearGuestFlags();
+    signInAsUser();
+    router.replace(ROUTES.homeDashboard);
+  };
+
+  const handleMerge = async () => {
+    setSubmitting(true);
+    const res = await mockAuthService.mergeGuestData(MOCK_GUEST_SUMMARY);
+    setSubmitting(false);
+
+    if (!res.ok) {
+      setViewState("failure");
+      return;
+    }
+
+    mergeGuestProgress();
+    setViewState("success");
+  };
+
+  return (
+    <ScreenContainer
+      scrollable={false}
+      showOfflineBanner={false}
+      horizontalPadding={0}
+      bottomPadding={0}
+      contentContainerStyle={{ justifyContent: "flex-end" }}
+    >
+      <View
+        style={{
+          backgroundColor: COLORS.elevated,
+          borderTopWidth: 1,
+          borderTopColor: COLORS.borderSubtle,
+          borderTopLeftRadius: RADII.xl,
+          borderTopRightRadius: RADII.xl,
+          padding: SPACING.lg,
+          gap: SPACING.md,
+        }}
+      >
+        {/* Top Handle */}
+        <View
+          style={{
+            width: 40,
+            height: 4,
+            borderRadius: RADII.full,
+            backgroundColor: COLORS.borderSubtle,
+            alignSelf: "center",
+          }}
+        />
+
+        {viewState === "prompt" ? (
+          <View style={{ gap: SPACING.md }}>
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "flex-start",
+                justifyContent: "space-between",
+                gap: SPACING.sm,
+              }}
+            >
+              <View style={{ flex: 1, gap: SPACING.xs }}>
+                <TelemetryText variant="headlineLg" color={COLORS.onElevated}>
+                  Keep your guest progress?
+                </TelemetryText>
+                <TelemetryText variant="bodySm" color={COLORS.textSecondary}>
+                  We found runs and coins from your guest session on this device.
+                </TelemetryText>
+              </View>
+              <Button
+                variant="icon"
+                accessibilityLabel="Close"
+                onPress={handleStartFreshOrClose}
+                leftIcon={<MaterialIcons name="close" size={20} color={COLORS.textSecondary} />}
+                style={{ backgroundColor: COLORS.surface }}
+              />
+            </View>
+
+            {/* Summary Tiles */}
+            <View style={{ flexDirection: "row", gap: SPACING.sm }}>
+              <Card variant="surface" padding={SPACING.gap} style={{ flex: 1, gap: SPACING.xs }}>
+                <TelemetryText variant="labelSm" color={COLORS.textSecondary} uppercase>
+                  RUNS
+                </TelemetryText>
+                <TelemetryText variant="displayStat" color={COLORS.textPrimary} tabular>
+                  {MOCK_GUEST_SUMMARY.runs}
+                </TelemetryText>
+              </Card>
+              <Card variant="surface" padding={SPACING.gap} style={{ flex: 1, gap: SPACING.xs }}>
+                <TelemetryText variant="labelSm" color={COLORS.textSecondary} uppercase>
+                  COINS
+                </TelemetryText>
+                <TelemetryText variant="displayStat" color={COLORS.royalGold} tabular>
+                  {MOCK_GUEST_SUMMARY.coins}
+                </TelemetryText>
+              </Card>
+              <Card variant="surface" padding={SPACING.gap} style={{ flex: 1, gap: SPACING.xs }}>
+                <TelemetryText variant="labelSm" color={COLORS.textSecondary} uppercase>
+                  HELD COINS
+                </TelemetryText>
+                <TelemetryText variant="displayStat" color={COLORS.warning} tabular>
+                  {MOCK_GUEST_SUMMARY.heldCoins}
+                </TelemetryText>
+              </Card>
+            </View>
+
+            {/* Note */}
+            <View
+              style={{
+                backgroundColor: COLORS.surface,
+                borderWidth: 1,
+                borderColor: COLORS.borderSubtle,
+                borderRadius: RADII.md,
+                paddingHorizontal: SPACING.md,
+                paddingVertical: SPACING.sm,
+                flexDirection: "row",
+                alignItems: "center",
+                gap: SPACING.sm,
+              }}
+            >
+              <MaterialIcons name="info" size={18} color={COLORS.textSecondary} />
+              <TelemetryText variant="bodySm" color={COLORS.textSecondary}>
+                This can&apos;t be undone
+              </TelemetryText>
+            </View>
+
+            <View style={{ gap: SPACING.sm, paddingTop: SPACING.xs }}>
+              <Button
+                variant="primary"
+                fullWidth
+                loading={submitting}
+                label="Merge into my account"
+                onPress={handleMerge}
+              />
+              <Button
+                variant="ghost"
+                fullWidth
+                label="Start fresh"
+                onPress={handleStartFreshOrClose}
+                style={{ backgroundColor: COLORS.surface }}
+              />
+            </View>
+          </View>
+        ) : null}
+
+        {viewState === "success" ? (
+          <View
+            style={{
+              alignItems: "center",
+              gap: SPACING.md,
+              paddingVertical: SPACING.sm,
+            }}
+          >
+            <View
+              style={{
+                width: 64,
+                height: 64,
+                borderRadius: RADII.full,
+                backgroundColor: COLORS.surface,
+                borderWidth: 1,
+                borderColor: COLORS.success,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <MaterialIcons name="check-circle" size={32} color={COLORS.success} />
+            </View>
+            <View style={{ alignItems: "center", gap: SPACING.xs }}>
+              <TelemetryText variant="headlineLg" color={COLORS.onElevated}>
+                Progress merged
+              </TelemetryText>
+              <TelemetryText
+                variant="bodySm"
+                color={COLORS.textSecondary}
+                style={{ textAlign: "center" }}
+              >
+                {MOCK_GUEST_SUMMARY.runs} runs, {MOCK_GUEST_SUMMARY.coins} coins, and{" "}
+                {MOCK_GUEST_SUMMARY.heldCoins} held coins are now in your account.
+              </TelemetryText>
+            </View>
+            <Button
+              variant="primary"
+              fullWidth
+              label="Continue to Home"
+              onPress={() => router.replace(ROUTES.homeDashboard)}
+            />
+          </View>
+        ) : null}
+
+        {viewState === "failure" ? (
+          <View
+            style={{
+              alignItems: "center",
+              gap: SPACING.md,
+              paddingVertical: SPACING.sm,
+            }}
+          >
+            <View
+              style={{
+                width: 64,
+                height: 64,
+                borderRadius: RADII.full,
+                backgroundColor: COLORS.surface,
+                borderWidth: 1,
+                borderColor: COLORS.error,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <MaterialIcons name="error" size={32} color={COLORS.error} />
+            </View>
+            <View style={{ alignItems: "center", gap: SPACING.xs }}>
+              <TelemetryText variant="headlineLg" color={COLORS.onElevated}>
+                Could not merge progress
+              </TelemetryText>
+              <TelemetryText
+                variant="bodySm"
+                color={COLORS.textSecondary}
+                style={{ textAlign: "center" }}
+              >
+                Your guest runs are still safe on this device. Try again or start fresh.
+              </TelemetryText>
+            </View>
+            <View style={{ width: "100%", gap: SPACING.sm }}>
+              <Button
+                variant="primary"
+                fullWidth
+                loading={submitting}
+                label="Try again"
+                onPress={handleMerge}
+              />
+              <Button
+                variant="ghost"
+                fullWidth
+                label="Start fresh"
+                onPress={handleStartFreshOrClose}
+                style={{ backgroundColor: COLORS.surface }}
+              />
+            </View>
+          </View>
+        ) : null}
+      </View>
+    </ScreenContainer>
+  );
 }
