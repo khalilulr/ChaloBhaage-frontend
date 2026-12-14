@@ -72,6 +72,16 @@ export default function Phase1IndexScreen() {
         </View>
       </Card>
 
+      <View
+        testID="nativewind-probe"
+        className="bg-surface border border-border-subtle rounded-lg px-md py-sm flex-row items-center justify-between"
+      >
+        <TelemetryText variant="bodySm" color={COLORS.textSecondary}>
+          NativeWind + Fonts Active
+        </TelemetryText>
+        <Badge label="DARK" variant="cyan" />
+      </View>
+
       <Button
         variant="ghost"
         fullWidth
