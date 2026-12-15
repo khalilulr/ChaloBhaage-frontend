@@ -16,6 +16,8 @@ export type { ProgressRingProps } from "./ui/ProgressRing";
 export { Skeleton } from "./ui/Skeleton";
 export type { SkeletonProps } from "./ui/Skeleton";
 
+export { BrandBoltSvg, GoogleLogoSvg, AppleLogoSvg } from "./ui/BrandSvgs";
+
 export { ScreenContainer } from "./layout/ScreenContainer";
 export type { ScreenContainerProps } from "./layout/ScreenContainer";
 
