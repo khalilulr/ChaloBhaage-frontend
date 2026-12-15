@@ -1,6 +1,6 @@
 import React, { useRef } from "react";
 import { View } from "react-native";
-import { useRouter } from "expo-router";
+import { useCanGoBack } from "expo-router";
 import type { BottomSheetModal } from "@gorhom/bottom-sheet";
 import { COLORS, SPACING } from "@/theme/tokens";
 import { SCREEN_REGISTRY, type RouteKey } from "@/navigation/routes";
@@ -23,7 +23,7 @@ export interface StubScreenProps {
  * Zustand store, and BottomSheet infrastructure. Replaced per-screen in Phases 2+.
  */
 export function StubScreen({ routeKey, paramsSummary }: StubScreenProps) {
-  const router = useRouter();
+  const canGoBack = useCanGoBack();
   const sheetRef = useRef<BottomSheetModal>(null);
   const { isGuestMode, hasGuestData } = useAppStore();
   const meta = SCREEN_REGISTRY.find((s) => s.key === routeKey);
@@ -33,7 +33,7 @@ export function StubScreen({ routeKey, paramsSummary }: StubScreenProps) {
       <ScreenHeader
         title={meta?.title ?? routeKey}
         subtitle={`Phase 1 Route Stub · ${meta?.prototypeFolder ?? ""}/code.html`}
-        showBack={router.canGoBack()}
+        showBack={canGoBack}
         rightSlot={
           <Badge
             label={meta?.hasBottomTabBar ? "TAB" : meta?.isSoloTracking ? "TRACKING" : "STACK"}
