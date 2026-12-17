@@ -12,13 +12,12 @@ import {
 } from "@/components";
 import { resolvePostAuthHref } from "@/navigation/authRedirect";
 import { ROUTES } from "@/navigation/routes";
-import { mockAuthService, type SocialProvider } from "@/services/auth";
+import { authService, type SocialProvider } from "@/services/auth";
 import { useAppStore } from "@/stores/useAppStore";
 import { COLORS, FONT_FAMILIES, RADII, SPACING } from "@/theme/tokens";
 
 export default function SignInScreen() {
   const router = useRouter();
-  const signInAsUser = useAppStore((s) => s.signInAsUser);
   const clearGuestFlags = useAppStore((s) => s.clearGuestFlags);
 
   const [email, setEmail] = useState("");
@@ -30,9 +29,8 @@ export default function SignInScreen() {
   const [passFocused, setPassFocused] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
-  const finishSignInNavigation = (provider: SocialProvider | "email", userEmail?: string) => {
+  const finishSignInNavigation = () => {
     const hadGuestData = useAppStore.getState().hasGuestData;
-    signInAsUser({ email: userEmail, provider });
     if (hadGuestData) {
       router.replace(ROUTES.mergeGuestData);
     } else {
@@ -43,10 +41,13 @@ export default function SignInScreen() {
 
   const handleSocialSignIn = async (provider: SocialProvider) => {
     setSubmitting(true);
-    const res = await mockAuthService.signInWithProvider(provider);
+    const res = await authService.signInWithProvider(provider);
     setSubmitting(false);
     if (res.ok) {
-      finishSignInNavigation(provider, res.user?.email);
+      setErrorMsg(null);
+      finishSignInNavigation();
+    } else {
+      setErrorMsg(res.error ?? "Social sign-in unavailable.");
     }
   };
 
@@ -60,7 +61,7 @@ export default function SignInScreen() {
     }
 
     setSubmitting(true);
-    const res = await mockAuthService.signIn({ email, password });
+    const res = await authService.signIn({ email, password });
     setSubmitting(false);
 
     if (!res.ok) {
@@ -69,7 +70,7 @@ export default function SignInScreen() {
     }
 
     setErrorMsg(null);
-    finishSignInNavigation("email", res.user?.email);
+    finishSignInNavigation();
   };
 
   return (

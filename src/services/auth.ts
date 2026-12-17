@@ -1,8 +1,11 @@
 import { useAppStore } from "@/stores/useAppStore";
+import { ApiError, apiClient } from "./apiClient";
+import type { MeResponseDto } from "./homeMapper";
 
 export interface AuthCredentials {
   email: string;
   password: string;
+  displayName?: string;
 }
 
 export type SocialProvider = "google" | "apple";
@@ -29,6 +32,19 @@ export interface MergeGuestResult {
   error?: string;
 }
 
+export interface ProfileUpdatePayload {
+  display_name?: string;
+  height_cm?: number | null;
+  height_unit?: "cm" | "ft";
+  birth_year?: number | null;
+  consents?: {
+    terms_accepted_at?: string;
+    gps_processing?: boolean;
+    area_ranks?: boolean;
+    marketing?: boolean;
+  };
+}
+
 export interface AuthService {
   signIn(credentials: AuthCredentials): Promise<AuthResult>;
   signInWithProvider(provider: SocialProvider): Promise<AuthResult>;
@@ -37,16 +53,52 @@ export interface AuthService {
   sendPasswordReset(email: string): Promise<{ ok: boolean; error?: string }>;
   signOut(): Promise<void>;
   mergeGuestData(payload: GuestProgressPayload): Promise<MergeGuestResult>;
+  ensureGuestSession(): Promise<void>;
+  updateProfile(patch: ProfileUpdatePayload): Promise<{ ok: boolean; error?: string }>;
 }
 
-function isBrowserOffline(): boolean {
-  if (typeof navigator !== "undefined" && navigator.onLine === false) {
-    return true;
+interface AuthTokensResponseDto {
+  user_id: string;
+  access_token: string;
+  refresh_token: string;
+  account_status?: "active" | "pending_deletion";
+  scheduled_for?: string | null;
+}
+
+interface GuestSessionResponseDto {
+  guest_id: string;
+  access_token: string;
+  refresh_token: string;
+  expires_at: string;
+}
+
+function deriveInitialDisplayName(email: string, provided?: string): string {
+  const base = (provided?.trim() || email.split("@")[0] || "Runner").replace(/\s+/g, " ");
+  return base.slice(0, 24) || "Runner";
+}
+
+function formatAuthError(err: unknown, fallback: string): string {
+  if (err instanceof ApiError) {
+    if (err.code === "NETWORK_OFFLINE" || err.code === "NETWORK_ERROR") {
+      return "Network error. Check your connection and try again.";
+    }
+    if (err.status === 401 || err.code === "INVALID_CREDENTIALS") {
+      return "Incorrect email or password. Please try again.";
+    }
+    if (err.status === 409 || err.code === "EMAIL_TAKEN") {
+      return "This email is already used. Sign in instead.";
+    }
+    if (err.status === 429 || err.code === "RATE_LIMITED") {
+      return "Too many attempts. Please try again later.";
+    }
+    if (err.message) {
+      return err.message;
+    }
   }
-  return useAppStore.getState().isOffline;
+  return fallback;
 }
 
-export const mockAuthService: AuthService = {
+export const authService: AuthService = {
   async signIn({ email, password }) {
     const trimmedEmail = email.trim().toLowerCase();
     if (!trimmedEmail || !password) {
@@ -56,30 +108,63 @@ export const mockAuthService: AuthService = {
       };
     }
 
-    return {
-      ok: true,
-      user: {
-        id: "u-aarav",
-        displayName: "Aarav Sharma",
-        email: trimmedEmail,
+    try {
+      const auth = await apiClient.request<AuthTokensResponseDto>("/v1/auth/login", {
+        method: "POST",
+        auth: false,
+        body: {
+          provider: "email",
+          email: trimmedEmail,
+          password,
+        },
+      });
+
+      const me = await apiClient
+        .request<MeResponseDto>("/v1/me", {
+          overrideAccessToken: auth.access_token,
+          retryOn401: false,
+        })
+        .catch(() => null);
+
+      const displayName = me?.display_name || deriveInitialDisplayName(trimmedEmail);
+      useAppStore.getState().signInAsUser({
+        userId: auth.user_id,
+        accessToken: auth.access_token,
+        refreshToken: auth.refresh_token,
+        displayName,
+        email: me?.email ?? trimmedEmail,
         provider: "email",
-      },
-    };
+        isPro: me?.premium ?? false,
+        accountStatus: me?.account_status ?? auth.account_status ?? "active",
+        scheduledDeletionFor: me?.scheduled_for ?? auth.scheduled_for ?? null,
+      });
+
+      return {
+        ok: true,
+        user: {
+          id: auth.user_id,
+          displayName,
+          email: me?.email ?? trimmedEmail,
+          provider: "email",
+        },
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        error: formatAuthError(err, "Incorrect email or password. Please try again."),
+      };
+    }
   },
 
   async signInWithProvider(provider) {
+    const label = provider === "google" ? "Google" : "Apple";
     return {
-      ok: true,
-      user: {
-        id: "u-aarav",
-        displayName: "Aarav Sharma",
-        email: "aarav@chalobhaage.in",
-        provider,
-      },
+      ok: false,
+      error: `${label} Sign-In requires native OAuth credentials. Please sign in with Email.`,
     };
   },
 
-  async signUp({ email, password }) {
+  async signUp({ email, password, displayName }) {
     const normalized = email.trim().toLowerCase();
     if (!normalized || !normalized.includes("@")) {
       return { ok: false, error: "Enter a valid email address." };
@@ -91,39 +176,55 @@ export const mockAuthService: AuthService = {
         error: "Password is too weak. Meet all rules above to continue.",
       };
     }
-    if (normalized === "taken@chalobhaage.in") {
-      return {
-        ok: false,
-        error: "This email is already used. Sign in instead.",
-      };
-    }
-    if (isBrowserOffline()) {
-      return {
-        ok: false,
-        error: "Network error. Check your connection and try again.",
-      };
-    }
 
-    return {
-      ok: true,
-      user: {
-        id: "u-new",
-        displayName: "Aarav Sharma",
+    const initialName = deriveInitialDisplayName(normalized, displayName);
+
+    try {
+      const auth = await apiClient.request<AuthTokensResponseDto>("/v1/auth/signup", {
+        method: "POST",
+        auth: false,
+        body: {
+          provider: "email",
+          email: normalized,
+          password,
+          display_name: initialName,
+        },
+      });
+
+      useAppStore.getState().signInAsUser({
+        userId: auth.user_id,
+        accessToken: auth.access_token,
+        refreshToken: auth.refresh_token,
+        displayName: initialName,
         email: normalized,
         provider: "email",
-      },
-    };
+        isPro: false,
+        accountStatus: auth.account_status ?? "active",
+        scheduledDeletionFor: auth.scheduled_for ?? null,
+      });
+
+      return {
+        ok: true,
+        user: {
+          id: auth.user_id,
+          displayName: initialName,
+          email: normalized,
+          provider: "email",
+        },
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        error: formatAuthError(err, "Could not create account."),
+      };
+    }
   },
 
   async signUpWithProvider(provider) {
+    const label = provider === "google" ? "Google" : "Apple";
     return {
-      ok: true,
-      user: {
-        id: "u-new",
-        displayName: "Aarav Sharma",
-        email: "aarav@chalobhaage.in",
-        provider,
-      },
+      ok: false,
+      error: `${label} Sign-Up requires native OAuth credentials. Please sign up with Email.`,
     };
   },
 
@@ -132,20 +233,105 @@ export const mockAuthService: AuthService = {
     if (!trimmed || !trimmed.includes("@")) {
       return { ok: false, error: "Enter a valid email address." };
     }
-    return { ok: true };
+    try {
+      await apiClient.request("/v1/auth/forgot-password", {
+        method: "POST",
+        auth: false,
+        body: { email: trimmed },
+      });
+      return { ok: true };
+    } catch (err) {
+      return {
+        ok: false,
+        error: formatAuthError(err, "Unable to send reset link. Please try again."),
+      };
+    }
   },
 
   async signOut() {
+    const { accessToken, refreshToken } = useAppStore.getState();
+    if (accessToken && refreshToken) {
+      try {
+        await apiClient.request("/v1/auth/logout", {
+          method: "POST",
+          body: { refresh_token: refreshToken },
+          retryOn401: false,
+        });
+      } catch {
+        // Always complete local sign-out even if server logout fails/offline.
+      }
+    }
     useAppStore.getState().signOut();
   },
 
+  async ensureGuestSession() {
+    const state = useAppStore.getState();
+    if (state.guestId && state.guestAccessToken) {
+      return;
+    }
+    try {
+      const res = await apiClient.request<GuestSessionResponseDto>("/v1/guests", {
+        method: "POST",
+        auth: false,
+        body: { device_id: state.deviceId },
+      });
+      useAppStore.getState().setGuestSession({
+        guestId: res.guest_id,
+        accessToken: res.access_token,
+        refreshToken: res.refresh_token,
+      });
+    } catch {
+      // Guest mode works fully offline/locally even if guest token registration fails.
+    }
+  },
+
+  async updateProfile(patch) {
+    const { accessToken, isAuthenticated } = useAppStore.getState();
+    if (!isAuthenticated || !accessToken) {
+      return { ok: false, error: "Not authenticated." };
+    }
+    try {
+      await apiClient.request("/v1/me", {
+        method: "PATCH",
+        body: patch,
+      });
+      return { ok: true };
+    } catch (err) {
+      return {
+        ok: false,
+        error: formatAuthError(err, "Unable to update profile."),
+      };
+    }
+  },
+
   async mergeGuestData(_payload) {
-    if (isBrowserOffline()) {
+    const { isOffline, guestId, guestAccessToken } = useAppStore.getState();
+    if (isOffline) {
       return {
         ok: false,
         error: "Could not merge progress",
       };
     }
-    return { ok: true };
+
+    if (!guestId || !guestAccessToken) {
+      // Purely local/offline guest runs have no server guest record to merge; local merge proceeds.
+      return { ok: true };
+    }
+
+    try {
+      await apiClient.request("/v1/me/merge-guest", {
+        method: "POST",
+        body: {
+          guest_id: guestId,
+          guest_access_token: guestAccessToken,
+        },
+      });
+      return { ok: true };
+    } catch (err) {
+      return {
+        ok: false,
+        error: formatAuthError(err, "Could not merge progress"),
+      };
+    }
   },
 };

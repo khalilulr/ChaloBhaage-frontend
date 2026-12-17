@@ -12,6 +12,7 @@ import {
   TelemetryText,
 } from "@/components";
 import { ROUTES } from "@/navigation/routes";
+import { authService } from "@/services/auth";
 import { useAppStore } from "@/stores/useAppStore";
 import { COLORS, RADII, SPACING } from "@/theme/tokens";
 
@@ -95,6 +96,14 @@ export default function DataConsentScreen() {
   const handleAgree = () => {
     if (!gps) return;
     setConsents({ gps, area, marketing });
+    void authService.updateProfile({
+      consents: {
+        terms_accepted_at: new Date().toISOString(),
+        gps_processing: gps,
+        area_ranks: area,
+        marketing,
+      },
+    });
     router.push(ROUTES.profileSetupStep1);
   };
 

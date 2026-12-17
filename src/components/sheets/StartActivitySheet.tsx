@@ -4,7 +4,6 @@ import { useRouter } from "expo-router";
 import type { BottomSheetModal } from "@gorhom/bottom-sheet";
 import { MaterialIcons } from "@expo/vector-icons";
 import { useRequireAuth } from "@/hooks/useRequireAuth";
-import { MOCK_CURRENT_LEVEL } from "@/mocks";
 import { ROUTES } from "@/navigation/routes";
 import { useAppStore } from "@/stores/useAppStore";
 import { COLORS, RADII, SPACING } from "@/theme/tokens";
@@ -48,6 +47,7 @@ export function StartActivitySheet() {
   const { isGuest, guard } = useRequireAuth();
   const isStartSheetOpen = useAppStore((s) => s.isStartSheetOpen);
   const closeStartSheet = useAppStore((s) => s.closeStartSheet);
+  const currentLevelSummary = useAppStore((s) => s.currentLevelSummary);
 
   const [selectedType, setSelectedType] = useState<ActivityType>("run");
   const wasPresentedRef = useRef(false);
@@ -301,7 +301,9 @@ export function StartActivitySheet() {
           >
             {isGuest
               ? "Guest run: saved locally until you create an account"
-              : `Level ${MOCK_CURRENT_LEVEL.level} goal: ${MOCK_CURRENT_LEVEL.distanceKm.toFixed(2)} km in ${MOCK_CURRENT_LEVEL.targetTimeLabel}`}
+              : currentLevelSummary
+                ? `Level ${currentLevelSummary.level} goal: ${currentLevelSummary.distanceKm.toFixed(2)} km in ${currentLevelSummary.targetTimeLabel}`
+                : "Outdoor run updates your Run Elo & active level"}
           </TelemetryText>
           <MaterialIcons
             name={isGuest ? "person-outline" : "emoji-events"}

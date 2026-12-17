@@ -1,15 +1,32 @@
-export { mockAuthService } from "./auth";
+export { ApiError, apiClient, createApiClient, resolveApiBaseUrl } from "./apiClient";
+export type { ApiClientDeps, ApiEnvelope, ApiRequestOptions, RefreshPair } from "./apiClient";
+
+export { authService } from "./auth";
 export type {
   AuthCredentials,
   AuthResult,
   AuthService,
   GuestProgressPayload,
   MergeGuestResult,
+  ProfileUpdatePayload,
   SocialProvider,
 } from "./auth";
 
-export { mockHomeService } from "./home";
-export type { HomeDashboardPayload, HomeDashboardService } from "./home";
+export { homeService } from "./home";
+export type { HomeDashboardPayload, HomeDashboardService, HomeLevelNode } from "./home";
+
+export {
+  deriveActivityTitle,
+  deriveInitials,
+  formatBestPace,
+  formatTargetTime,
+  formatTierLabel,
+  mapActivityStatus,
+  mapBackendActivity,
+  mapCurrentLevel,
+  mapHomeDashboardPayload,
+  sliceLevelStrip,
+} from "./homeMapper";
 
 export { calculateGuestRunReward, getGuestCoinsEarnedToday, GUEST_REWARD_RULES } from "./rewards";
 export type { GuestRunRewardInput, GuestRunRewardResult } from "./rewards";

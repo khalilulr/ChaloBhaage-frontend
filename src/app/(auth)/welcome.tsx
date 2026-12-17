@@ -12,6 +12,7 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { MaterialIcons } from "@expo/vector-icons";
 import { BrandBoltSvg, Button, Card, ScreenContainer, TelemetryText } from "@/components";
 import { ROUTES } from "@/navigation/routes";
+import { authService } from "@/services/auth";
 import { useAppStore } from "@/stores/useAppStore";
 import { COLORS, RADII, SPACING } from "@/theme/tokens";
 
@@ -75,6 +76,7 @@ export default function WelcomeScreen() {
 
   const handleContinueAsGuest = () => {
     enterGuestMode();
+    void authService.ensureGuestSession();
     router.replace(ROUTES.homeDashboard);
   };
 

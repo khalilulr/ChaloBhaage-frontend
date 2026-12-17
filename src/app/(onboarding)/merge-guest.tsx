@@ -3,9 +3,8 @@ import { BackHandler, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { MaterialIcons } from "@expo/vector-icons";
 import { Button, Card, ConfirmModal, ScreenContainer, TelemetryText } from "@/components";
-import { MOCK_GUEST_SUMMARY } from "@/mocks";
 import { resolvePostAuthHref } from "@/navigation/authRedirect";
-import { mockAuthService } from "@/services/auth";
+import { authService } from "@/services/auth";
 import { useAppStore } from "@/stores/useAppStore";
 import { COLORS, RADII, SPACING } from "@/theme/tokens";
 
@@ -21,14 +20,11 @@ export default function MergeGuestDataScreen() {
   const guestData = useAppStore((s) => s.guestData);
   const pendingRedirect = useAppStore((s) => s.pendingRedirect);
 
-  const summary =
-    guestData.runs.length > 0 || guestData.coins > 0 || guestData.heldCoins > 0
-      ? {
-          runs: guestData.runs.length,
-          coins: guestData.coins,
-          heldCoins: guestData.heldCoins,
-        }
-      : MOCK_GUEST_SUMMARY;
+  const summary = {
+    runs: guestData.runs.length,
+    coins: guestData.coins,
+    heldCoins: guestData.heldCoins,
+  };
 
   const [viewState, setViewState] = useState<MergeViewState>("prompt");
   const [submitting, setSubmitting] = useState(false);
@@ -59,7 +55,7 @@ export default function MergeGuestDataScreen() {
   const handleMerge = async () => {
     const snapshot = summary;
     setSubmitting(true);
-    const res = await mockAuthService.mergeGuestData(snapshot);
+    const res = await authService.mergeGuestData(snapshot);
     setSubmitting(false);
 
     if (!res.ok) {

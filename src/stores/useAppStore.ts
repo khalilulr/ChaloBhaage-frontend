@@ -1,12 +1,12 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import { MOCK_ACTIVITIES } from "@/mocks";
 import { mergeRunsWithDedupe } from "@/services/mergeGuest";
 import { calculateGuestRunReward, getGuestCoinsEarnedToday } from "@/services/rewards";
 import { computeSplitsFromPoints, formatPaceLabel } from "@/services/runRecorder";
 import {
   APP_STORE_VERSION,
+  createDeviceId,
   EMPTY_GUEST_DATA_SLICE,
   migrateStoreState,
   type GuestDataSlice,
@@ -18,6 +18,7 @@ import type {
   ActivityType,
   ConsentPreferences,
   DistanceUnit,
+  LevelSummary,
   PaceUnit,
   RoutePoint,
 } from "@/types/domain";
@@ -103,6 +104,16 @@ export interface AppState {
   pendingUpgradeNudgeRunCount: number | null;
   isAuthenticated: boolean;
   isPro: boolean;
+  accessToken: string | null;
+  refreshToken: string | null;
+  userId: string | null;
+  guestId: string | null;
+  guestAccessToken: string | null;
+  guestRefreshToken: string | null;
+  deviceId: string;
+  accountStatus: "active" | "pending_deletion" | null;
+  scheduledDeletionFor: string | null;
+  currentLevelSummary: LevelSummary | null;
   userDisplayName: string;
   userEmail: string;
   appleLinked: boolean;
@@ -139,10 +150,27 @@ export interface AppState {
   dismissUpgradeNudge: () => void;
   clearPendingUpgradeNudge: () => void;
   signInAsUser: (params?: {
+    userId?: string | null;
+    accessToken?: string | null;
+    refreshToken?: string | null;
     displayName?: string;
     email?: string;
     provider?: "google" | "apple" | "email";
+    isPro?: boolean;
+    accountStatus?: "active" | "pending_deletion" | null;
+    scheduledDeletionFor?: string | null;
   }) => void;
+  setAuthTokens: (tokens: { accessToken: string | null; refreshToken: string | null }) => void;
+  setGuestSession: (session: {
+    guestId: string | null;
+    accessToken: string | null;
+    refreshToken: string | null;
+  }) => void;
+  setCurrentLevelSummary: (level: LevelSummary | null) => void;
+  setAccountStatus: (
+    status: "active" | "pending_deletion" | null,
+    scheduledFor?: string | null
+  ) => void;
   mergeGuestProgress: () => { addedCount: number };
   clearGuestFlags: () => void;
   signOut: () => void;
@@ -181,13 +209,23 @@ export const useAppStore = create<AppState>()(
       },
       pendingUpgradeNudgeRunCount: null,
       isAuthenticated: false,
-      isPro: true,
-      userDisplayName: "Aarav Sharma",
-      userEmail: "aarav@chalobhaage.in",
+      isPro: false,
+      accessToken: null,
+      refreshToken: null,
+      userId: null,
+      guestId: null,
+      guestAccessToken: null,
+      guestRefreshToken: null,
+      deviceId: createDeviceId(),
+      accountStatus: null,
+      scheduledDeletionFor: null,
+      currentLevelSummary: null,
+      userDisplayName: "",
+      userEmail: "",
       appleLinked: false,
-      googleLinked: true,
+      googleLinked: false,
 
-      heightCm: 174,
+      heightCm: null,
       heightUnit: "cm",
       birthYear: "",
       consents: {
@@ -358,31 +396,58 @@ export const useAppStore = create<AppState>()(
           isAuthenticated: true,
           isGuestMode: false,
           authGate: { visible: false, featureLabel: "" },
+          userId: params?.userId !== undefined ? params.userId : state.userId,
+          accessToken: params?.accessToken !== undefined ? params.accessToken : state.accessToken,
+          refreshToken:
+            params?.refreshToken !== undefined ? params.refreshToken : state.refreshToken,
+          isPro: params?.isPro !== undefined ? params.isPro : state.isPro,
+          accountStatus:
+            params?.accountStatus !== undefined ? params.accountStatus : state.accountStatus,
+          scheduledDeletionFor:
+            params?.scheduledDeletionFor !== undefined
+              ? params.scheduledDeletionFor
+              : state.scheduledDeletionFor,
           userDisplayName:
-            params?.displayName ??
-            (state.userDisplayName === "Guest" ? "Aarav Sharma" : state.userDisplayName),
+            params?.displayName !== undefined
+              ? params.displayName
+              : state.userDisplayName === "Guest"
+                ? ""
+                : state.userDisplayName,
           userEmail: params?.email ?? state.userEmail,
           appleLinked: params?.provider === "apple" ? true : state.appleLinked,
           googleLinked: params?.provider === "google" ? true : state.googleLinked,
         })),
 
+      setAuthTokens: ({ accessToken, refreshToken }) => set({ accessToken, refreshToken }),
+
+      setGuestSession: ({ guestId, accessToken, refreshToken }) =>
+        set({
+          guestId,
+          guestAccessToken: accessToken,
+          guestRefreshToken: refreshToken,
+        }),
+
+      setCurrentLevelSummary: (currentLevelSummary) => set({ currentLevelSummary }),
+
+      setAccountStatus: (accountStatus, scheduledDeletionFor = null) =>
+        set({ accountStatus, scheduledDeletionFor }),
+
       mergeGuestProgress: () => {
         const state = get();
-        const result = mergeRunsWithDedupe(state.guestData.runs, [
-          ...state.mergedActivities,
-          ...MOCK_ACTIVITIES,
-        ]);
+        const result = mergeRunsWithDedupe(state.guestData.runs, state.mergedActivities);
         set({
           isAuthenticated: true,
           isGuestMode: false,
           hasGuestData: false,
           mergedActivities: [...result.addedRuns, ...state.mergedActivities],
           guestData: EMPTY_GUEST_DATA_SLICE,
+          guestId: null,
+          guestAccessToken: null,
+          guestRefreshToken: null,
           activeRunDraft: null,
           lastCompletedGuestRunId: null,
           pendingUpgradeNudgeRunCount: null,
-          userDisplayName:
-            state.userDisplayName === "Guest" ? "Aarav Sharma" : state.userDisplayName,
+          userDisplayName: state.userDisplayName === "Guest" ? "" : state.userDisplayName,
         });
         return { addedCount: result.addedCount };
       },
@@ -392,6 +457,9 @@ export const useAppStore = create<AppState>()(
           isGuestMode: false,
           hasGuestData: false,
           guestData: EMPTY_GUEST_DATA_SLICE,
+          guestId: null,
+          guestAccessToken: null,
+          guestRefreshToken: null,
           activeRunDraft: null,
           lastCompletedGuestRunId: null,
           pendingUpgradeNudgeRunCount: null,
@@ -408,9 +476,20 @@ export const useAppStore = create<AppState>()(
           lastCompletedGuestRunId: null,
           pendingUpgradeNudgeRunCount: null,
           upgradeNudge: { dismissedAtMs: null, lastDismissedRunCount: 0 },
-          userDisplayName: "Aarav Sharma",
-          userEmail: "aarav@chalobhaage.in",
-          isPro: true,
+          accessToken: null,
+          refreshToken: null,
+          userId: null,
+          guestId: null,
+          guestAccessToken: null,
+          guestRefreshToken: null,
+          accountStatus: null,
+          scheduledDeletionFor: null,
+          currentLevelSummary: null,
+          userDisplayName: "",
+          userEmail: "",
+          isPro: false,
+          appleLinked: false,
+          googleLinked: false,
           authGate: { visible: false, featureLabel: "" },
           pendingRedirect: null,
           isStartSheetOpen: false,
@@ -472,6 +551,16 @@ export const useAppStore = create<AppState>()(
         pendingUpgradeNudgeRunCount: state.pendingUpgradeNudgeRunCount,
         isAuthenticated: state.isAuthenticated,
         isPro: state.isPro,
+        accessToken: state.accessToken,
+        refreshToken: state.refreshToken,
+        userId: state.userId,
+        guestId: state.guestId,
+        guestAccessToken: state.guestAccessToken,
+        guestRefreshToken: state.guestRefreshToken,
+        deviceId: state.deviceId,
+        accountStatus: state.accountStatus,
+        scheduledDeletionFor: state.scheduledDeletionFor,
+        currentLevelSummary: state.currentLevelSummary,
         userDisplayName: state.userDisplayName,
         userEmail: state.userEmail,
         appleLinked: state.appleLinked,

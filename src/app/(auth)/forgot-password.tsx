@@ -4,7 +4,7 @@ import { useRouter } from "expo-router";
 import { MaterialIcons } from "@expo/vector-icons";
 import { Button, Card, ScreenContainer, ScreenHeader, TelemetryText } from "@/components";
 import { ROUTES } from "@/navigation/routes";
-import { mockAuthService } from "@/services/auth";
+import { authService } from "@/services/auth";
 import { COLORS, FONT_FAMILIES, RADII, SPACING } from "@/theme/tokens";
 
 export default function ForgotPasswordScreen() {
@@ -17,7 +17,7 @@ export default function ForgotPasswordScreen() {
 
   const handleReset = async () => {
     setSubmitting(true);
-    const res = await mockAuthService.sendPasswordReset(email);
+    const res = await authService.sendPasswordReset(email);
     setSubmitting(false);
 
     if (!res.ok) {

@@ -4,6 +4,7 @@ import { useRouter } from "expo-router";
 import { MaterialIcons } from "@expo/vector-icons";
 import { Button, Card, ScreenContainer, TelemetryText } from "@/components";
 import { ROUTES } from "@/navigation/routes";
+import { authService } from "@/services/auth";
 import { useAppStore } from "@/stores/useAppStore";
 import { COLORS, FONT_FAMILIES, RADII, SPACING } from "@/theme/tokens";
 
@@ -43,10 +44,18 @@ export default function ProfileSetupStep2Screen() {
   const progressRatio = (heightCm - MIN_CM) / (MAX_CM - MIN_CM);
 
   const handleContinue = () => {
+    const trimmedBirth = birthYear.trim();
+    const parsedYear = Number.parseInt(trimmedBirth, 10);
+    const nextHeight = heightSkipped ? null : heightCm;
     setHeightProfile({
-      heightCm: heightSkipped ? null : heightCm,
+      heightCm: nextHeight,
       heightUnit: unit,
-      birthYear: birthYear.trim(),
+      birthYear: trimmedBirth,
+    });
+    void authService.updateProfile({
+      height_cm: nextHeight,
+      height_unit: unit,
+      birth_year: Number.isFinite(parsedYear) && parsedYear > 1900 ? parsedYear : null,
     });
     router.push(ROUTES.permissionsLocation);
   };

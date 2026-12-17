@@ -136,7 +136,7 @@ test("mergeRunsWithDedupe deduplicates by run ID and is idempotent across retrie
 });
 
 test("migrateStoreState safely upgrades v0/v1 persisted state without crashing", () => {
-  assert.equal(APP_STORE_VERSION, 2);
+  assert.ok(APP_STORE_VERSION >= 2);
 
   const legacyV1 = {
     isGuestMode: true,

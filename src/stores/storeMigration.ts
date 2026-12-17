@@ -3,10 +3,17 @@ import type {
   ActivitySummary,
   ConsentPreferences,
   DistanceUnit,
+  LevelSummary,
   PaceUnit,
 } from "../types/domain";
 
-export const APP_STORE_VERSION = 2;
+export const APP_STORE_VERSION = 3;
+
+export function createDeviceId(): string {
+  const rand = Math.random().toString(36).slice(2, 12);
+  const stamp = Date.now().toString(36);
+  return `cb-${stamp}-${rand}`;
+}
 
 export interface GuestDataSlice {
   runs: ActivitySummary[];
@@ -30,6 +37,16 @@ export interface PersistedAppSlice {
   pendingUpgradeNudgeRunCount: number | null;
   isAuthenticated: boolean;
   isPro: boolean;
+  accessToken: string | null;
+  refreshToken: string | null;
+  userId: string | null;
+  guestId: string | null;
+  guestAccessToken: string | null;
+  guestRefreshToken: string | null;
+  deviceId: string;
+  accountStatus: "active" | "pending_deletion" | null;
+  scheduledDeletionFor: string | null;
+  currentLevelSummary: LevelSummary | null;
   userDisplayName: string;
   userEmail: string;
   appleLinked: boolean;
@@ -143,8 +160,34 @@ export function migrateStoreState(
       typeof rawNudge.lastDismissedRunCount === "number" ? rawNudge.lastDismissedRunCount : 0,
   };
 
+  const accessToken =
+    typeof raw.accessToken === "string" && raw.accessToken ? raw.accessToken : null;
+  const refreshToken =
+    typeof raw.refreshToken === "string" && raw.refreshToken ? raw.refreshToken : null;
+
   return {
     ...(raw as Partial<PersistedAppSlice>),
+    isAuthenticated: accessToken ? Boolean(raw.isAuthenticated) : false,
+    accessToken,
+    refreshToken,
+    userId: typeof raw.userId === "string" ? raw.userId : null,
+    guestId: typeof raw.guestId === "string" ? raw.guestId : null,
+    guestAccessToken: typeof raw.guestAccessToken === "string" ? raw.guestAccessToken : null,
+    guestRefreshToken: typeof raw.guestRefreshToken === "string" ? raw.guestRefreshToken : null,
+    deviceId:
+      typeof raw.deviceId === "string" && raw.deviceId.length >= 8
+        ? raw.deviceId
+        : createDeviceId(),
+    accountStatus:
+      raw.accountStatus === "active" || raw.accountStatus === "pending_deletion"
+        ? raw.accountStatus
+        : null,
+    scheduledDeletionFor:
+      typeof raw.scheduledDeletionFor === "string" ? raw.scheduledDeletionFor : null,
+    currentLevelSummary:
+      raw.currentLevelSummary && typeof (raw.currentLevelSummary as LevelSummary).level === "number"
+        ? (raw.currentLevelSummary as LevelSummary)
+        : null,
     guestData: {
       runs: guestRuns,
       coins,

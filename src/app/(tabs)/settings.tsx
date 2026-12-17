@@ -14,7 +14,7 @@ import {
 } from "@/components";
 import { useRequireAuth } from "@/hooks/useRequireAuth";
 import { ROUTES } from "@/navigation/routes";
-import { expoRunRecorder, type LocationPermissionStatus } from "@/services";
+import { authService, expoRunRecorder, type LocationPermissionStatus } from "@/services";
 import { useAppStore } from "@/stores/useAppStore";
 import { COLORS, SPACING } from "@/theme/tokens";
 
@@ -31,7 +31,6 @@ export default function SettingsScreen() {
   const setUnits = useAppStore((s) => s.setUnits);
   const setOffline = useAppStore((s) => s.setOffline);
   const clearGuestFlags = useAppStore((s) => s.clearGuestFlags);
-  const signOut = useAppStore((s) => s.signOut);
 
   const [locationPerm, setLocationPerm] = useState<LocationPermissionStatus>("denied");
   const [notifGranted, setNotifGranted] = useState(false);
@@ -55,7 +54,7 @@ export default function SettingsScreen() {
 
   const handleConfirmSignOut = () => {
     setSignOutVisible(false);
-    signOut();
+    void authService.signOut();
     router.replace(ROUTES.welcome);
   };
 

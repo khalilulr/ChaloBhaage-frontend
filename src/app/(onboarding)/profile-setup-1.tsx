@@ -4,6 +4,7 @@ import { useRouter } from "expo-router";
 import { MaterialIcons } from "@expo/vector-icons";
 import { Button, ScreenContainer, TelemetryText } from "@/components";
 import { ROUTES } from "@/navigation/routes";
+import { authService } from "@/services/auth";
 import { useAppStore } from "@/stores/useAppStore";
 import { COLORS, FONT_FAMILIES, RADII, SPACING } from "@/theme/tokens";
 
@@ -19,9 +20,7 @@ export default function ProfileSetupStep1Screen() {
   const storedName = useAppStore((s) => s.userDisplayName);
   const setProfileName = useAppStore((s) => s.setProfileName);
 
-  const [displayName, setDisplayName] = useState(
-    storedName === "Guest" ? "Aarav Sharma" : storedName
-  );
+  const [displayName, setDisplayName] = useState(storedName === "Guest" ? "" : storedName);
   const [focused, setFocused] = useState(false);
   const [showError, setShowError] = useState(false);
 
@@ -41,6 +40,7 @@ export default function ProfileSetupStep1Screen() {
       return;
     }
     setProfileName(trimmed);
+    void authService.updateProfile({ display_name: trimmed });
     router.push(ROUTES.profileSetupStep2);
   };
 

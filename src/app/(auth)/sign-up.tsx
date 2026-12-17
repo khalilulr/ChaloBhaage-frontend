@@ -13,13 +13,12 @@ import {
   TelemetryText,
 } from "@/components";
 import { ROUTES } from "@/navigation/routes";
-import { mockAuthService, type SocialProvider } from "@/services/auth";
+import { authService, type SocialProvider } from "@/services/auth";
 import { useAppStore } from "@/stores/useAppStore";
 import { COLORS, FONT_FAMILIES, RADII, SPACING } from "@/theme/tokens";
 
 export default function SignUpScreen() {
   const router = useRouter();
-  const signInAsUser = useAppStore((s) => s.signInAsUser);
   const setAppleLinked = useAppStore((s) => s.setAppleLinked);
 
   const policySheetRef = useRef<BottomSheetModal>(null);
@@ -49,20 +48,22 @@ export default function SignUpScreen() {
 
   const handleSocialSignUp = async (provider: SocialProvider) => {
     setSubmitting(true);
-    const res = await mockAuthService.signUpWithProvider(provider);
+    const res = await authService.signUpWithProvider(provider);
     setSubmitting(false);
     if (res.ok) {
       if (provider === "apple") {
         setAppleLinked(true);
       }
-      signInAsUser({ email: res.user?.email, provider });
+      setErrorMsg(null);
       router.push(ROUTES.dataConsent);
+    } else {
+      setErrorMsg(res.error ?? "Social sign-up unavailable.");
     }
   };
 
   const handleSignUp = async () => {
     setSubmitting(true);
-    const res = await mockAuthService.signUp({ email, password });
+    const res = await authService.signUp({ email, password });
     setSubmitting(false);
 
     if (!res.ok) {
@@ -71,7 +72,6 @@ export default function SignUpScreen() {
     }
 
     setErrorMsg(null);
-    signInAsUser({ email: res.user?.email, provider: "email" });
     router.push(ROUTES.dataConsent);
   };
 
