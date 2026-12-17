@@ -1,18 +1,104 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import type { DistanceUnit, PaceUnit } from "@/types/domain";
+import { MOCK_ACTIVITIES } from "@/mocks";
+import { mergeRunsWithDedupe } from "@/services/mergeGuest";
+import { calculateGuestRunReward, getGuestCoinsEarnedToday } from "@/services/rewards";
+import { computeSplitsFromPoints, formatPaceLabel } from "@/services/runRecorder";
+import {
+  APP_STORE_VERSION,
+  EMPTY_GUEST_DATA_SLICE,
+  migrateStoreState,
+  type GuestDataSlice,
+  type UpgradeNudgeSlice,
+} from "./storeMigration";
+import type {
+  ActiveRunDraft,
+  ActivitySummary,
+  ConsentPreferences,
+  DistanceUnit,
+  PaceUnit,
+  RoutePoint,
+} from "@/types/domain";
 
-export interface ConsentPreferences {
-  gps: boolean;
-  area: boolean;
-  marketing: boolean;
+export type { ConsentPreferences };
+
+export interface PendingRedirectTarget {
+  pathname: string;
+  params?: Record<string, string>;
+}
+
+export type GuestDataState = GuestDataSlice;
+export type HomeLoadStatus = "idle" | "loading" | "ready" | "error";
+
+export interface AuthGateState {
+  visible: boolean;
+  featureLabel: string;
+}
+
+export interface RecordGuestRunInput {
+  id: string;
+  startedAt: string;
+  durationSec: number;
+  distanceKm: number;
+  routePoints: RoutePoint[];
+  title?: string;
+}
+
+const NUDGE_COOLDOWN_MS = 24 * 60 * 60 * 1000;
+
+function formatRunDateLabel(iso: string): { month: string; dateLabel: string } {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) {
+    return { month: "DECEMBER 2026", dateLabel: "Saved locally" };
+  }
+  const monthNames = [
+    "JANUARY",
+    "FEBRUARY",
+    "MARCH",
+    "APRIL",
+    "MAY",
+    "JUNE",
+    "JULY",
+    "AUGUST",
+    "SEPTEMBER",
+    "OCTOBER",
+    "NOVEMBER",
+    "DECEMBER",
+  ];
+  const shortMonths = [
+    "Jan",
+    "Feb",
+    "Mar",
+    "Apr",
+    "May",
+    "Jun",
+    "Jul",
+    "Aug",
+    "Sep",
+    "Oct",
+    "Nov",
+    "Dec",
+  ];
+  const hours = date.getHours();
+  const minutes = String(date.getMinutes()).padStart(2, "0");
+  const period = hours >= 12 ? "PM" : "AM";
+  const hr12 = hours % 12 || 12;
+  const month = `${monthNames[date.getMonth()]} ${date.getFullYear()}`;
+  const dateLabel = `${shortMonths[date.getMonth()]} ${String(date.getDate()).padStart(2, "0")} · ${hr12}:${minutes} ${period}`;
+  return { month, dateLabel };
 }
 
 export interface AppState {
   // Persisted guest & auth flags (replaces prototype sessionStorage cb_guest_mode / cb_guest_data)
   isGuestMode: boolean;
   hasGuestData: boolean;
+  guestData: GuestDataState;
+  mergedActivities: ActivitySummary[];
+  activeRunDraft: ActiveRunDraft | null;
+  lastCompletedGuestRunId: string | null;
+  upgradeNudge: UpgradeNudgeSlice;
+  pendingUpgradeNudgeRunCount: number | null;
   isAuthenticated: boolean;
   isPro: boolean;
   userDisplayName: string;
@@ -30,18 +116,32 @@ export interface AppState {
   distanceUnit: DistanceUnit;
   paceUnit: PaceUnit;
 
-  // Hydration & transient network state
+  // Gate & navigation redirect state
+  authGate: AuthGateState;
+  pendingRedirect: PendingRedirectTarget | null;
+  isStartSheetOpen: boolean;
+
+  // Hydration & transient UI/network state
   hasHydrated: boolean;
+  needsDraftRecovery: boolean;
   isOffline: boolean;
+  homeStatus: HomeLoadStatus;
 
   // Actions
   enterGuestMode: () => void;
+  startOrUpdateActiveRun: (draft: ActiveRunDraft | null) => void;
+  clearDraftRecovery: () => void;
+  recordGuestRun: (input: RecordGuestRunInput) => ActivitySummary;
+  updateGuestRunTitle: (id: string, title: string) => void;
+  deleteGuestRun: (id: string) => void;
+  dismissUpgradeNudge: () => void;
+  clearPendingUpgradeNudge: () => void;
   signInAsUser: (params?: {
     displayName?: string;
     email?: string;
     provider?: "google" | "apple" | "email";
   }) => void;
-  mergeGuestProgress: () => void;
+  mergeGuestProgress: () => { addedCount: number };
   clearGuestFlags: () => void;
   signOut: () => void;
   setProfileName: (name: string) => void;
@@ -55,14 +155,29 @@ export interface AppState {
   setUnits: (distanceUnit: DistanceUnit, paceUnit: PaceUnit) => void;
   setPro: (isPro: boolean) => void;
   setOffline: (isOffline: boolean) => void;
+  setHomeStatus: (status: HomeLoadStatus) => void;
   setHasHydrated: (hydrated: boolean) => void;
+  openAuthGate: (featureLabel: string, pendingTarget?: PendingRedirectTarget | null) => void;
+  closeAuthGate: (clearRedirect?: boolean) => void;
+  consumePendingRedirect: () => PendingRedirectTarget | null;
+  openStartSheet: () => void;
+  closeStartSheet: () => void;
 }
 
 export const useAppStore = create<AppState>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       isGuestMode: false,
       hasGuestData: false,
+      guestData: EMPTY_GUEST_DATA_SLICE,
+      mergedActivities: [],
+      activeRunDraft: null,
+      lastCompletedGuestRunId: null,
+      upgradeNudge: {
+        dismissedAtMs: null,
+        lastDismissedRunCount: 0,
+      },
+      pendingUpgradeNudgeRunCount: null,
       isAuthenticated: false,
       isPro: true,
       userDisplayName: "Aarav Sharma",
@@ -81,22 +196,158 @@ export const useAppStore = create<AppState>()(
 
       distanceUnit: "km",
       paceUnit: "min/km",
+
+      authGate: { visible: false, featureLabel: "" },
+      pendingRedirect: null,
+      isStartSheetOpen: false,
+
       hasHydrated: false,
+      needsDraftRecovery: false,
       isOffline: false,
+      homeStatus: "ready",
 
       enterGuestMode: () =>
-        set({
+        set((state) => ({
           isGuestMode: true,
-          hasGuestData: true,
           isAuthenticated: false,
           isPro: false,
           userDisplayName: "Guest",
+          hasGuestData:
+            state.guestData.runs.length > 0 ||
+            state.guestData.coins > 0 ||
+            state.guestData.heldCoins > 0,
+        })),
+
+      startOrUpdateActiveRun: (activeRunDraft) =>
+        set((state) => ({
+          activeRunDraft,
+          needsDraftRecovery: activeRunDraft ? state.needsDraftRecovery : false,
+        })),
+      clearDraftRecovery: () => set({ needsDraftRecovery: false }),
+
+      recordGuestRun: (input) => {
+        const state = get();
+        const existing = state.guestData.runs.find((item) => item.id === input.id);
+        if (existing) {
+          set({ activeRunDraft: null, lastCompletedGuestRunId: existing.id });
+          return existing;
+        }
+
+        const earnedToday = getGuestCoinsEarnedToday(state.guestData.runs);
+        const reward = calculateGuestRunReward({
+          distanceKm: input.distanceKm,
+          durationSec: input.durationSec,
+          existingCoinsEarnedToday: earnedToday,
+        });
+
+        const { month, dateLabel } = formatRunDateLabel(input.startedAt);
+        const roundedKm = Number(Math.max(0, input.distanceKm).toFixed(2));
+        const paceCore = formatPaceLabel(roundedKm, input.durationSec);
+        const splitsSec = computeSplitsFromPoints(input.routePoints, input.durationSec, roundedKm);
+
+        const created: ActivitySummary = {
+          id: input.id,
+          month,
+          type: "run",
+          title: input.title?.trim() || "Guest GPS Run",
+          dateLabel,
+          distanceKm: roundedKm,
+          durationMin: Math.max(1, Math.round(input.durationSec / 60)),
+          durationSec: Math.max(1, Math.round(input.durationSec)),
+          paceLabel: `${paceCore} /km`,
+          status: reward.reason === "speed_exceeded" ? "Review" : "Verified",
+          coinsLabel: reward.eligible
+            ? `+${reward.coins}`
+            : reward.reason === "speed_exceeded"
+              ? "Held"
+              : "+0",
+          isThisWeek: true,
+          source: "guest",
+          synced: false,
+          startedAt: input.startedAt,
+          routePoints: input.routePoints,
+          coinsEarned: reward.coins,
+          heldCoins: reward.heldCoins,
+          rewardReason: reward.reason,
+          splitsSec,
+        };
+
+        const nextRuns = [created, ...state.guestData.runs];
+        const runCount = nextRuns.length;
+        const now = Date.now();
+        const cooldownExpired =
+          !state.upgradeNudge.dismissedAtMs ||
+          now - state.upgradeNudge.dismissedAtMs >= NUDGE_COOLDOWN_MS;
+        const shouldNudge =
+          (runCount === 1 || runCount === 3) &&
+          state.upgradeNudge.lastDismissedRunCount !== runCount &&
+          cooldownExpired;
+
+        set({
+          hasGuestData: true,
+          activeRunDraft: null,
+          lastCompletedGuestRunId: created.id,
+          pendingUpgradeNudgeRunCount: shouldNudge ? runCount : state.pendingUpgradeNudgeRunCount,
+          guestData: {
+            runs: nextRuns,
+            coins: state.guestData.coins + reward.coins,
+            heldCoins: state.guestData.heldCoins + reward.heldCoins,
+          },
+        });
+
+        return created;
+      },
+
+      updateGuestRunTitle: (id, title) =>
+        set((state) => {
+          const cleaned = title.trim();
+          if (!cleaned) return state;
+          return {
+            guestData: {
+              ...state.guestData,
+              runs: state.guestData.runs.map((run) =>
+                run.id === id ? { ...run, title: cleaned } : run
+              ),
+            },
+            mergedActivities: state.mergedActivities.map((run) =>
+              run.id === id ? { ...run, title: cleaned } : run
+            ),
+          };
         }),
+
+      deleteGuestRun: (id) =>
+        set((state) => {
+          const nextRuns = state.guestData.runs.filter((run) => run.id !== id);
+          const nextCoins = nextRuns.reduce((sum, r) => sum + (r.coinsEarned ?? 0), 0);
+          const nextHeldCoins = nextRuns.reduce((sum, r) => sum + (r.heldCoins ?? 0), 0);
+          return {
+            hasGuestData: nextRuns.length > 0 || nextCoins > 0 || nextHeldCoins > 0,
+            lastCompletedGuestRunId:
+              state.lastCompletedGuestRunId === id ? null : state.lastCompletedGuestRunId,
+            guestData: {
+              runs: nextRuns,
+              coins: nextCoins,
+              heldCoins: nextHeldCoins,
+            },
+          };
+        }),
+
+      dismissUpgradeNudge: () =>
+        set((state) => ({
+          pendingUpgradeNudgeRunCount: null,
+          upgradeNudge: {
+            dismissedAtMs: Date.now(),
+            lastDismissedRunCount: state.guestData.runs.length,
+          },
+        })),
+
+      clearPendingUpgradeNudge: () => set({ pendingUpgradeNudgeRunCount: null }),
 
       signInAsUser: (params) =>
         set((state) => ({
           isAuthenticated: true,
           isGuestMode: false,
+          authGate: { visible: false, featureLabel: "" },
           userDisplayName:
             params?.displayName ??
             (state.userDisplayName === "Guest" ? "Aarav Sharma" : state.userDisplayName),
@@ -105,19 +356,35 @@ export const useAppStore = create<AppState>()(
           googleLinked: params?.provider === "google" ? true : state.googleLinked,
         })),
 
-      mergeGuestProgress: () =>
-        set((state) => ({
+      mergeGuestProgress: () => {
+        const state = get();
+        const result = mergeRunsWithDedupe(state.guestData.runs, [
+          ...state.mergedActivities,
+          ...MOCK_ACTIVITIES,
+        ]);
+        set({
           isAuthenticated: true,
           isGuestMode: false,
           hasGuestData: false,
+          mergedActivities: [...result.addedRuns, ...state.mergedActivities],
+          guestData: EMPTY_GUEST_DATA_SLICE,
+          activeRunDraft: null,
+          lastCompletedGuestRunId: null,
+          pendingUpgradeNudgeRunCount: null,
           userDisplayName:
             state.userDisplayName === "Guest" ? "Aarav Sharma" : state.userDisplayName,
-        })),
+        });
+        return { addedCount: result.addedCount };
+      },
 
       clearGuestFlags: () =>
         set({
           isGuestMode: false,
           hasGuestData: false,
+          guestData: EMPTY_GUEST_DATA_SLICE,
+          activeRunDraft: null,
+          lastCompletedGuestRunId: null,
+          pendingUpgradeNudgeRunCount: null,
         }),
 
       signOut: () =>
@@ -125,6 +392,18 @@ export const useAppStore = create<AppState>()(
           isAuthenticated: false,
           isGuestMode: false,
           hasGuestData: false,
+          guestData: EMPTY_GUEST_DATA_SLICE,
+          mergedActivities: [],
+          activeRunDraft: null,
+          lastCompletedGuestRunId: null,
+          pendingUpgradeNudgeRunCount: null,
+          upgradeNudge: { dismissedAtMs: null, lastDismissedRunCount: 0 },
+          userDisplayName: "Aarav Sharma",
+          userEmail: "aarav@chalobhaage.in",
+          isPro: true,
+          authGate: { visible: false, featureLabel: "" },
+          pendingRedirect: null,
+          isStartSheetOpen: false,
         }),
 
       setProfileName: (userDisplayName) => set({ userDisplayName }),
@@ -139,14 +418,48 @@ export const useAppStore = create<AppState>()(
       setUnits: (distanceUnit, paceUnit) => set({ distanceUnit, paceUnit }),
       setPro: (isPro) => set({ isPro }),
       setOffline: (isOffline) => set({ isOffline }),
+      setHomeStatus: (homeStatus) => set({ homeStatus }),
       setHasHydrated: (hasHydrated) => set({ hasHydrated }),
+
+      openAuthGate: (featureLabel, pendingTarget) =>
+        set((state) => ({
+          isStartSheetOpen: false,
+          pendingUpgradeNudgeRunCount: null,
+          authGate: { visible: true, featureLabel },
+          pendingRedirect: pendingTarget !== undefined ? pendingTarget : state.pendingRedirect,
+        })),
+
+      closeAuthGate: (clearRedirect = true) =>
+        set((state) => ({
+          authGate: { visible: false, featureLabel: "" },
+          pendingRedirect: clearRedirect ? null : state.pendingRedirect,
+        })),
+
+      consumePendingRedirect: () => {
+        const target = get().pendingRedirect;
+        if (target) {
+          set({ pendingRedirect: null });
+        }
+        return target;
+      },
+
+      openStartSheet: () => set({ isStartSheetOpen: true }),
+      closeStartSheet: () => set({ isStartSheetOpen: false }),
     }),
     {
       name: "chalobhaage-app-store",
+      version: APP_STORE_VERSION,
       storage: createJSONStorage(() => AsyncStorage),
+      migrate: (persistedState, version) => migrateStoreState(persistedState, version),
       partialize: (state) => ({
         isGuestMode: state.isGuestMode,
         hasGuestData: state.hasGuestData,
+        guestData: state.guestData,
+        mergedActivities: state.mergedActivities,
+        activeRunDraft: state.activeRunDraft,
+        lastCompletedGuestRunId: state.lastCompletedGuestRunId,
+        upgradeNudge: state.upgradeNudge,
+        pendingUpgradeNudgeRunCount: state.pendingUpgradeNudgeRunCount,
         isAuthenticated: state.isAuthenticated,
         isPro: state.isPro,
         userDisplayName: state.userDisplayName,
@@ -159,9 +472,14 @@ export const useAppStore = create<AppState>()(
         consents: state.consents,
         distanceUnit: state.distanceUnit,
         paceUnit: state.paceUnit,
+        pendingRedirect: state.pendingRedirect,
       }),
       onRehydrateStorage: () => (state) => {
-        state?.setHasHydrated(true);
+        if (!state) return;
+        state.setHasHydrated(true);
+        if (state.activeRunDraft) {
+          useAppStore.setState({ needsDraftRecovery: true });
+        }
       },
     }
   )

@@ -59,6 +59,7 @@
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
     "lint": "expo lint",
+    "test": "node --test src/**/*.test.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },

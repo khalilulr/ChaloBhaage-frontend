@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -77,8 +77,11 @@ export function Button({
   fullWidth = false,
   style,
   accessibilityLabel,
+  onPressIn,
+  onPressOut,
   ...rest
 }: ButtonProps) {
+  const [pressed, setPressed] = useState(false);
   const palette = VARIANT_STYLES[variant];
   const isIconOnly = variant === "icon";
 
@@ -88,7 +91,15 @@ export function Button({
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled: Boolean(disabled || loading), busy: loading }}
       disabled={disabled || loading}
-      style={({ pressed }) => [
+      onPressIn={(e) => {
+        setPressed(true);
+        onPressIn?.(e);
+      }}
+      onPressOut={(e) => {
+        setPressed(false);
+        onPressOut?.(e);
+      }}
+      style={[
         {
           minHeight: MIN_TOUCH_TARGET,
           minWidth: isIconOnly ? MIN_TOUCH_TARGET : undefined,

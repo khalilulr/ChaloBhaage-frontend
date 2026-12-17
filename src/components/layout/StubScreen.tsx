@@ -16,13 +16,14 @@ import { InfoBottomSheet } from "../sheets/InfoBottomSheet";
 export interface StubScreenProps {
   routeKey: RouteKey;
   paramsSummary?: string;
+  children?: React.ReactNode;
 }
 
 /**
  * Phase 1 route placeholder wired to the Kinetic Volt design system,
  * Zustand store, and BottomSheet infrastructure. Replaced per-screen in Phases 2+.
  */
-export function StubScreen({ routeKey, paramsSummary }: StubScreenProps) {
+export function StubScreen({ routeKey, paramsSummary, children }: StubScreenProps) {
   const canGoBack = useCanGoBack();
   const sheetRef = useRef<BottomSheetModal>(null);
   const { isGuestMode, hasGuestData } = useAppStore();
@@ -61,6 +62,7 @@ export function StubScreen({ routeKey, paramsSummary }: StubScreenProps) {
       </Card>
 
       <View style={{ gap: SPACING.sm }}>
+        {children}
         <Button
           variant="secondary"
           fullWidth

@@ -1,5 +1,11 @@
 import React from "react";
-import { ScrollView, View, type StyleProp, type ViewStyle } from "react-native";
+import {
+  RefreshControlProps,
+  ScrollView,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from "react-native";
 import { SafeAreaView, type Edge } from "react-native-safe-area-context";
 import { COLORS, SPACING } from "@/theme/tokens";
 import { useAppStore } from "@/stores/useAppStore";
@@ -12,6 +18,7 @@ export interface ScreenContainerProps {
   horizontalPadding?: number;
   bottomPadding?: number;
   showOfflineBanner?: boolean;
+  refreshControl?: React.ReactElement<RefreshControlProps>;
   style?: StyleProp<ViewStyle>;
   contentContainerStyle?: StyleProp<ViewStyle>;
 }
@@ -23,6 +30,7 @@ export function ScreenContainer({
   horizontalPadding = SPACING.md,
   bottomPadding = SPACING.lg,
   showOfflineBanner = true,
+  refreshControl,
   style,
   contentContainerStyle,
 }: ScreenContainerProps) {
@@ -45,6 +53,7 @@ export function ScreenContainer({
         <ScrollView
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
+          refreshControl={refreshControl}
           contentContainerStyle={[
             {
               paddingHorizontal: horizontalPadding,

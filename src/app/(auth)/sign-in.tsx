@@ -10,6 +10,7 @@ import {
   ScreenHeader,
   TelemetryText,
 } from "@/components";
+import { resolvePostAuthHref } from "@/navigation/authRedirect";
 import { ROUTES } from "@/navigation/routes";
 import { mockAuthService, type SocialProvider } from "@/services/auth";
 import { useAppStore } from "@/stores/useAppStore";
@@ -17,7 +18,6 @@ import { COLORS, FONT_FAMILIES, RADII, SPACING } from "@/theme/tokens";
 
 export default function SignInScreen() {
   const router = useRouter();
-  const hasGuestData = useAppStore((s) => s.hasGuestData);
   const signInAsUser = useAppStore((s) => s.signInAsUser);
   const clearGuestFlags = useAppStore((s) => s.clearGuestFlags);
 
@@ -31,12 +31,13 @@ export default function SignInScreen() {
   const [submitting, setSubmitting] = useState(false);
 
   const finishSignInNavigation = (provider: SocialProvider | "email", userEmail?: string) => {
+    const hadGuestData = useAppStore.getState().hasGuestData;
     signInAsUser({ email: userEmail, provider });
-    if (hasGuestData) {
+    if (hadGuestData) {
       router.replace(ROUTES.mergeGuestData);
     } else {
       clearGuestFlags();
-      router.replace(ROUTES.homeDashboard);
+      router.replace(resolvePostAuthHref());
     }
   };
 
@@ -84,8 +85,16 @@ export default function SignInScreen() {
           <ScreenHeader
             title="Sign in"
             showBack
-            backLabel="Back to Welcome"
-            onBackPress={() => router.replace(ROUTES.welcome)}
+            backLabel="Back"
+            onBackPress={() => {
+              if (router.canGoBack()) {
+                router.back();
+              } else if (useAppStore.getState().isGuestMode) {
+                router.replace(ROUTES.homeDashboard);
+              } else {
+                router.replace(ROUTES.welcome);
+              }
+            }}
           />
 
           {/* Social Sign In */}
