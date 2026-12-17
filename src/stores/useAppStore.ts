@@ -15,6 +15,7 @@ import {
 import type {
   ActiveRunDraft,
   ActivitySummary,
+  ActivityType,
   ConsentPreferences,
   DistanceUnit,
   PaceUnit,
@@ -38,6 +39,7 @@ export interface AuthGateState {
 
 export interface RecordGuestRunInput {
   id: string;
+  type?: ActivityType;
   startedAt: string;
   durationSec: number;
   distanceKm: number;
@@ -245,11 +247,19 @@ export const useAppStore = create<AppState>()(
         const paceCore = formatPaceLabel(roundedKm, input.durationSec);
         const splitsSec = computeSplitsFromPoints(input.routePoints, input.durationSec, roundedKm);
 
+        const activityType = input.type ?? "run";
+        const defaultTitle =
+          activityType === "walk"
+            ? "Guest GPS Walk"
+            : activityType === "treadmill"
+              ? "Guest Treadmill"
+              : "Guest GPS Run";
+
         const created: ActivitySummary = {
           id: input.id,
           month,
-          type: "run",
-          title: input.title?.trim() || "Guest GPS Run",
+          type: activityType,
+          title: input.title?.trim() || defaultTitle,
           dateLabel,
           distanceKm: roundedKm,
           durationMin: Math.max(1, Math.round(input.durationSec / 60)),

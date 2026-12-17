@@ -6,7 +6,8 @@ Branch: `feat/guest-mode-complete`
 
 - [ ] Fresh install -> `/` Splash -> `/(auth)/welcome` -> tap **Continue as Guest** -> lands on `/(tabs)/home` in Guest View (`Hey, Guest`, no `PRO` badge, locked Streak/Coins/Levels/Race Wins/Race Room).
 - [ ] Bottom tabs: **Home** and **History** have **no** lock badge and navigate freely; **Levels** and **Profile** show lock icons and open `AuthGateSheet`.
-- [ ] Tapping **Streak**, **Wallet**, **Level Card**, **Race Room**, **Race Wins**, or `StartActivitySheet` options **Walk (GPS)** / **Treadmill** / **Live Race** opens `AuthGateSheet` (`"Sign in to continue"`), names the feature, and never opens the gated screen.
+- [ ] Tapping **Streak**, **Wallet**, **Level Card**, **Race Room**, **Race Wins**, or `StartActivitySheet` -> **Live Race** opens `AuthGateSheet` (`"Sign in to continue"`), names the feature, and never opens the gated screen.
+- [ ] In `StartActivitySheet`, **Run (GPS)**, **Walk (GPS)**, and **Treadmill** are all open to guests (no lock icons), dynamically swap copy/CTA (`Start Run` / `Start Walk` / `Start Treadmill`), toggle the GPS chip off for **Treadmill**, and navigate to `live-run` / `live-walk` / `live-treadmill`.
 - [ ] Opening **View All** (`Recent Runs`) or **Settings** (from Guest Banner -> **Settings**) works cleanly in Guest Mode.
 
 ## 2. Live GPS Run Recording (`/(tracking)/live-run`)
@@ -27,7 +28,7 @@ Branch: `feat/guest-mode-complete`
 - [ ] `/(tracking)/run-summary` shows `RUN COMPLETE` + `SAVED ON DEVICE ONLY` badges, `RoutePreviewSvg`, stats, computed coins + held coins (`"Create an account to unlock X held coins"`), local data-loss warning, **Create free account to keep your progress**, and **Done**.
 - [ ] Tapping **Done** returns to Home -> first completed run triggers non-blocking `UpgradeNudgeSheet`; tapping **Not now** records cooldown & never nags again until milestone #3 after cooldown.
 - [ ] Home displays updated `TOTAL KM`, `BEST PACE`, held coins unlock message inside Guest Banner, and `Recent Runs` card with `Device only` badge.
-- [ ] **History** (`/(tabs)/history`) displays only device-only local runs, device-only warning banner, `All`/`Run` filters, and gated `Walk`/`Treadmill` filters.
+- [ ] **History** (`/(tabs)/history`) displays device-only local workouts, device-only warning banner, and unlocked `All`/`Run`/`Walk`/`Treadmill` filters.
 - [ ] Tapping a guest run opens **Guest Run Detail** (`/(tabs)/activity-detail`) showing `"Saved on this device only"`, route preview, stats, splits, editable title (`Save changes`), gated Share button, and **Delete activity** confirmation.
 
 ## 4. App Kill Mid-Run Recovery & Persistence

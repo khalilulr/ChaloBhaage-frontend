@@ -78,19 +78,7 @@ export function StartActivitySheet() {
   }, [isStartSheetOpen, closeStartSheet]);
 
   const handleSelectType = (type: ActivityType) => {
-    if (type === "walk") {
-      guard("Walk (GPS) tracking", () => setSelectedType("walk"), {
-        pathname: ROUTES.liveWalkTracking,
-      });
-      return;
-    }
-    if (type === "treadmill") {
-      guard("Treadmill tracking", () => setSelectedType("treadmill"), {
-        pathname: ROUTES.liveTreadmill,
-      });
-      return;
-    }
-    setSelectedType("run");
+    setSelectedType(type);
   };
 
   const handleLiveRacePress = () => {
@@ -106,18 +94,6 @@ export function StartActivitySheet() {
 
   const handleStartCta = () => {
     const active = OPTION_CONFIG[selectedType];
-    if (selectedType !== "run") {
-      guard(
-        selectedType === "walk" ? "Walk (GPS) tracking" : "Treadmill tracking",
-        () => {
-          closeStartSheet();
-          router.push(active.route);
-        },
-        { pathname: active.route }
-      );
-      return;
-    }
-
     closeStartSheet();
     router.push(active.route);
   };
@@ -168,7 +144,7 @@ export function StartActivitySheet() {
           </View>
         </Pressable>
 
-        {/* Walk (GPS) — gated for guests */}
+        {/* Walk (GPS) — open to everyone including guests */}
         <Pressable
           accessibilityRole="button"
           accessibilityState={{ selected: selectedType === "walk" }}
@@ -209,10 +185,9 @@ export function StartActivitySheet() {
               </TelemetryText>
             </View>
           </View>
-          {isGuest ? <MaterialIcons name="lock" size={18} color={COLORS.textSecondary} /> : null}
         </Pressable>
 
-        {/* Treadmill — gated for guests */}
+        {/* Treadmill — open to everyone including guests */}
         <Pressable
           accessibilityRole="button"
           accessibilityState={{ selected: selectedType === "treadmill" }}
@@ -253,7 +228,6 @@ export function StartActivitySheet() {
               </TelemetryText>
             </View>
           </View>
-          {isGuest ? <MaterialIcons name="lock" size={18} color={COLORS.textSecondary} /> : null}
         </Pressable>
 
         {/* Live Race — gated for guests */}
@@ -348,7 +322,11 @@ export function StartActivitySheet() {
       >
         <TelemetryText variant="bodySm" color={COLORS.textSecondary} style={{ flex: 1 }}>
           {isGuest
-            ? "Runs are stored on this device and can merge after signup."
+            ? selectedType === "walk"
+              ? "Walks are stored on this device and can merge after signup."
+              : selectedType === "treadmill"
+                ? "Treadmill sessions are stored on this device and can merge after signup."
+                : "Runs are stored on this device and can merge after signup."
             : activeConfig.infoLine}
         </TelemetryText>
         {showGpsChip ? (

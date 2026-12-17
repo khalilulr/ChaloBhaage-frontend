@@ -68,12 +68,6 @@ export default function HistoryScreen() {
   }, [filtered]);
 
   const handleSelectFilter = (next: FilterOption) => {
-    if (isGuest && (next === "walk" || next === "treadmill")) {
-      guard(next === "walk" ? "Walk (GPS) tracking" : "Treadmill tracking", () => setFilter(next), {
-        pathname: ROUTES.history,
-      });
-      return;
-    }
     setFilter(next);
   };
 
@@ -194,10 +188,10 @@ export default function HistoryScreen() {
       >
         {(
           [
-            { key: "all", label: "All", locked: false },
-            { key: "run", label: "Run", locked: false },
-            { key: "walk", label: "Walk", locked: isGuest },
-            { key: "treadmill", label: "Treadmill", locked: isGuest },
+            { key: "all", label: "All" },
+            { key: "run", label: "Run" },
+            { key: "walk", label: "Walk" },
+            { key: "treadmill", label: "Treadmill" },
           ] as const
         ).map((chip) => {
           const active = filter === chip.key;
@@ -220,9 +214,6 @@ export default function HistoryScreen() {
                 gap: SPACING.xs,
               }}
             >
-              {chip.locked ? (
-                <MaterialIcons name="lock" size={12} color={COLORS.textSecondary} />
-              ) : null}
               <TelemetryText
                 variant="labelSm"
                 color={active ? COLORS.onPrimary : COLORS.textSecondary}
