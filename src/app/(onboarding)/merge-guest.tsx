@@ -2,7 +2,7 @@ import React, { useCallback, useState } from "react";
 import { BackHandler, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { MaterialIcons } from "@expo/vector-icons";
-import { Button, Card, ScreenContainer, TelemetryText } from "@/components";
+import { Button, Card, ConfirmModal, ScreenContainer, TelemetryText } from "@/components";
 import { MOCK_GUEST_SUMMARY } from "@/mocks";
 import { resolvePostAuthHref } from "@/navigation/authRedirect";
 import { mockAuthService } from "@/services/auth";
@@ -13,6 +13,8 @@ type MergeViewState = "prompt" | "success" | "failure";
 
 export default function MergeGuestDataScreen() {
   const router = useRouter();
+  const isOffline = useAppStore((s) => s.isOffline);
+  const setOffline = useAppStore((s) => s.setOffline);
   const mergeGuestProgress = useAppStore((s) => s.mergeGuestProgress);
   const clearGuestFlags = useAppStore((s) => s.clearGuestFlags);
   const signInAsUser = useAppStore((s) => s.signInAsUser);
@@ -30,24 +32,34 @@ export default function MergeGuestDataScreen() {
 
   const [viewState, setViewState] = useState<MergeViewState>("prompt");
   const [submitting, setSubmitting] = useState(false);
+  const [discardConfirmVisible, setDiscardConfirmVisible] = useState(false);
+  const [mergedSummary, setMergedSummary] = useState(summary);
 
   // Rule: Prevent Android hardware back out of guest-merge flow mid-way.
   useFocusEffect(
     useCallback(() => {
-      const sub = BackHandler.addEventListener("hardwareBackPress", () => true);
+      const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+        if (discardConfirmVisible) {
+          setDiscardConfirmVisible(false);
+          return true;
+        }
+        return true;
+      });
       return () => sub.remove();
-    }, [])
+    }, [discardConfirmVisible])
   );
 
-  const handleStartFreshOrClose = () => {
+  const handleConfirmDiscardGuest = () => {
+    setDiscardConfirmVisible(false);
     clearGuestFlags();
     signInAsUser();
     router.replace(resolvePostAuthHref());
   };
 
   const handleMerge = async () => {
+    const snapshot = summary;
     setSubmitting(true);
-    const res = await mockAuthService.mergeGuestData(summary);
+    const res = await mockAuthService.mergeGuestData(snapshot);
     setSubmitting(false);
 
     if (!res.ok) {
@@ -55,6 +67,7 @@ export default function MergeGuestDataScreen() {
       return;
     }
 
+    setMergedSummary(snapshot);
     mergeGuestProgress();
     setViewState("success");
   };
@@ -110,7 +123,7 @@ export default function MergeGuestDataScreen() {
               <Button
                 variant="icon"
                 accessibilityLabel="Close"
-                onPress={handleStartFreshOrClose}
+                onPress={() => setDiscardConfirmVisible(true)}
                 leftIcon={<MaterialIcons name="close" size={20} color={COLORS.textSecondary} />}
                 style={{ backgroundColor: COLORS.surface }}
               />
@@ -176,7 +189,7 @@ export default function MergeGuestDataScreen() {
                 variant="ghost"
                 fullWidth
                 label="Start fresh"
-                onPress={handleStartFreshOrClose}
+                onPress={() => setDiscardConfirmVisible(true)}
                 style={{ backgroundColor: COLORS.surface }}
               />
             </View>
@@ -214,8 +227,8 @@ export default function MergeGuestDataScreen() {
                 color={COLORS.textSecondary}
                 style={{ textAlign: "center" }}
               >
-                {summary.runs} runs, {summary.coins} coins, and {summary.heldCoins} held coins are
-                now in your account.
+                {mergedSummary.runs} runs, {mergedSummary.coins} coins, and{" "}
+                {mergedSummary.heldCoins} held coins are now in your account.
               </TelemetryText>
             </View>
             <Button
@@ -269,17 +282,42 @@ export default function MergeGuestDataScreen() {
                 label="Try again"
                 onPress={handleMerge}
               />
+              {isOffline ? (
+                <Button
+                  variant="secondary"
+                  fullWidth
+                  loading={submitting}
+                  label="Go back online & retry"
+                  onPress={() => {
+                    setOffline(false);
+                    setTimeout(() => {
+                      void handleMerge();
+                    }, 0);
+                  }}
+                />
+              ) : null}
               <Button
                 variant="ghost"
                 fullWidth
                 label="Start fresh"
-                onPress={handleStartFreshOrClose}
+                onPress={() => setDiscardConfirmVisible(true)}
                 style={{ backgroundColor: COLORS.surface }}
               />
             </View>
           </View>
         ) : null}
       </View>
+
+      <ConfirmModal
+        visible={discardConfirmVisible}
+        title="Discard guest progress?"
+        description={`This deletes ${summary.runs} run(s) and ${summary.heldCoins} held coins stored only on this device. This can't be undone.`}
+        confirmLabel="Yes, discard"
+        cancelLabel="Cancel"
+        confirmVariant="danger"
+        onConfirm={handleConfirmDiscardGuest}
+        onCancel={() => setDiscardConfirmVisible(false)}
+      />
     </ScreenContainer>
   );
 }

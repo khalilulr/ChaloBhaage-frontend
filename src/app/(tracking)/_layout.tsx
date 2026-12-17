@@ -27,9 +27,10 @@ export default function TrackingLayout() {
 
   const isSignedIn = isAuthenticated && !isGuestMode;
   const inTrackingGroup = segments[0] === "(tracking)";
-  const activeSegment = inTrackingGroup ? (segments[1] ?? "live-run") : "live-run";
+  const activeSegment: string = inTrackingGroup ? (segments[1] ?? "live-run") : "live-run";
+  const isGuestAllowedTracking = activeSegment === "live-run" || activeSegment === "run-summary";
   const blockedGatedRoute =
-    hasHydrated && inTrackingGroup && !isSignedIn && activeSegment !== "live-run";
+    hasHydrated && inTrackingGroup && !isSignedIn && !isGuestAllowedTracking;
 
   useEffect(() => {
     if (!blockedGatedRoute) return;

@@ -20,6 +20,7 @@ export default function SplashScreen() {
   const hasHydrated = useAppStore((s) => s.hasHydrated);
   const isAuthenticated = useAppStore((s) => s.isAuthenticated);
   const isGuestMode = useAppStore((s) => s.isGuestMode);
+  const hasGuestData = useAppStore((s) => s.hasGuestData);
   const navigatedRef = useRef(false);
 
   const barOffset = useSharedValue(-90);
@@ -38,12 +39,14 @@ export default function SplashScreen() {
   const navigateNext = useCallback(() => {
     if (navigatedRef.current) return;
     navigatedRef.current = true;
-    if (isAuthenticated || isGuestMode) {
+    if (isAuthenticated && hasGuestData) {
+      router.replace(ROUTES.mergeGuestData);
+    } else if (isAuthenticated || isGuestMode) {
       router.replace(ROUTES.homeDashboard);
     } else {
       router.replace(ROUTES.welcome);
     }
-  }, [isAuthenticated, isGuestMode, router]);
+  }, [hasGuestData, isAuthenticated, isGuestMode, router]);
 
   useEffect(() => {
     if (!hasHydrated) return;

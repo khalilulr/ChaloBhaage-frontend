@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Tabs, useRouter, useSegments, type Href } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -11,9 +11,7 @@ import { COLORS, RADII, SPACING } from "@/theme/tokens";
 
 const GATED_TAB_SEGMENTS: Record<string, { label: string; route: string }> = {
   levels: { label: "14-Level Road", route: ROUTES.levelsMap },
-  history: { label: "Activity History", route: ROUTES.history },
   profile: { label: "your Competitive Profile", route: ROUTES.competitiveProfile },
-  "activity-detail": { label: "Activity Details", route: ROUTES.activityDetailSplits },
   "appeal-status": { label: "Appeal Status", route: ROUTES.appealStatus },
   badges: { label: "Badges", route: ROUTES.badges },
   "create-race": { label: "Create Race Room", route: ROUTES.createRaceRoom },
@@ -22,7 +20,6 @@ const GATED_TAB_SEGMENTS: Record<string, { label: string; route: string }> = {
   "pending-uploads": { label: "Pending Uploads", route: ROUTES.pendingUploads },
   "race-hub": { label: "Race Arena Hub", route: ROUTES.raceArenaHub },
   "race-results": { label: "Race Results", route: ROUTES.raceResultsPodium },
-  settings: { label: "Settings", route: ROUTES.settings },
   streak: { label: "your Streak", route: ROUTES.streak },
   wallet: { label: "your Wallet", route: ROUTES.wallet },
 };
@@ -45,6 +42,11 @@ function ChaloBhaageTabBar({ state }: TabBarRenderProps) {
   const handleTabPress = (tabName: "home" | "levels" | "history" | "profile") => {
     if (tabName === "home") {
       router.navigate(ROUTES.homeDashboard);
+      return;
+    }
+
+    if (tabName === "history") {
+      router.navigate(ROUTES.history);
       return;
     }
 
@@ -80,7 +82,7 @@ function ChaloBhaageTabBar({ state }: TabBarRenderProps) {
           ) : (
             <MaterialIcons name={miName} size={22} color={color} />
           )}
-          {name !== "home" && isGuest ? (
+          {(name === "levels" || name === "profile") && isGuest ? (
             <MaterialIcons
               name="lock"
               size={10}
@@ -152,18 +154,23 @@ export default function TabsLayout() {
   const isSignedIn = isAuthenticated && !isGuestMode;
   const inTabsGroup = segments[0] === "(tabs)";
   const activeTabSegment = inTabsGroup ? (segments[1] ?? "home") : "home";
-  const blockedGatedRoute =
-    hasHydrated && inTabsGroup && !isSignedIn && activeTabSegment !== "home";
+  const gatedMeta = GATED_TAB_SEGMENTS[activeTabSegment];
+  const blockedGatedRoute = hasHydrated && inTabsGroup && !isSignedIn && Boolean(gatedMeta);
+  const lastRedirectRef = useRef<string | null>(null);
 
   // Route-level guard: catch deep links or back-stack navigation onto gated tab routes.
   useEffect(() => {
-    if (!blockedGatedRoute) return;
-    const meta = GATED_TAB_SEGMENTS[activeTabSegment];
-    openAuthGate(meta?.label ?? "this feature", {
-      pathname: meta?.route ?? ROUTES.homeDashboard,
+    if (!blockedGatedRoute || !gatedMeta) {
+      lastRedirectRef.current = null;
+      return;
+    }
+    if (lastRedirectRef.current === activeTabSegment) return;
+    lastRedirectRef.current = activeTabSegment;
+    openAuthGate(gatedMeta.label, {
+      pathname: gatedMeta.route,
     });
     router.replace(ROUTES.homeDashboard);
-  }, [activeTabSegment, blockedGatedRoute, openAuthGate, router]);
+  }, [activeTabSegment, blockedGatedRoute, gatedMeta, openAuthGate, router]);
 
   return (
     <View style={{ flex: 1, backgroundColor: COLORS.canvas }}>
