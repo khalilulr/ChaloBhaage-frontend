@@ -225,13 +225,12 @@ export default function WelcomeScreen() {
           accessibilityRole="button"
           accessibilityLabel="Continue as Guest"
           onPress={handleContinueAsGuest}
-          style={({ pressed }) => ({
+          style={{
             minHeight: 48,
             borderRadius: RADII.md,
             alignItems: "center",
             justifyContent: "center",
-            backgroundColor: pressed ? COLORS.surface : "transparent",
-          })}
+          }}
         >
           <TelemetryText
             variant="bodyMd"

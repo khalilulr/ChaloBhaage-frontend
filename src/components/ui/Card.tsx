@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { Pressable, View, type StyleProp, type ViewProps, type ViewStyle } from "react-native";
 import { COLORS, RADII, SPACING } from "@/theme/tokens";
 
@@ -27,6 +27,7 @@ export function Card({
   children,
   ...rest
 }: CardProps) {
+  const [pressed, setPressed] = useState(false);
   const baseStyle: ViewStyle = {
     backgroundColor: CARD_BG[variant],
     borderColor,
@@ -40,11 +41,9 @@ export function Card({
       <Pressable
         accessibilityRole="button"
         onPress={onPress}
-        style={({ pressed }) => [
-          baseStyle,
-          pressed ? { backgroundColor: COLORS.elevated } : undefined,
-          style,
-        ]}
+        onPressIn={() => setPressed(true)}
+        onPressOut={() => setPressed(false)}
+        style={[baseStyle, pressed ? { backgroundColor: COLORS.elevated } : undefined, style]}
         {...rest}
       >
         {children}
