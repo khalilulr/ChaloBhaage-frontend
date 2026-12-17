@@ -25,6 +25,12 @@ export { ScreenHeader } from "./layout/ScreenHeader";
 export type { ScreenHeaderProps } from "./layout/ScreenHeader";
 
 export { AuthGateSheet } from "./AuthGateSheet";
+export { GoogleOAuthBridge, getGoogleOAuthPlatformStatus } from "./GoogleOAuthBridge";
+export type {
+  GoogleOAuthBridgeProps,
+  GoogleOAuthConfig,
+  GoogleOAuthPlatformStatus,
+} from "./GoogleOAuthBridge";
 export { UpgradeNudgeSheet } from "./UpgradeNudgeSheet";
 export { RoutePreviewSvg } from "./maps/RoutePreviewSvg";
 export type { RoutePreviewSvgProps } from "./maps/RoutePreviewSvg";

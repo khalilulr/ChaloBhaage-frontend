@@ -3,6 +3,7 @@ import "@/global.css";
 import React, { useEffect } from "react";
 import { DarkTheme, ThemeProvider, Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
+import * as WebBrowser from "expo-web-browser";
 import { StatusBar } from "expo-status-bar";
 import { useFonts } from "expo-font";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -20,6 +21,7 @@ import {
 import { AuthGateSheet, StartActivitySheet, UpgradeNudgeSheet } from "@/components";
 import { COLORS } from "@/theme/tokens";
 
+WebBrowser.maybeCompleteAuthSession();
 SplashScreen.preventAutoHideAsync();
 
 const KINETIC_VOLT_NAV_THEME = {

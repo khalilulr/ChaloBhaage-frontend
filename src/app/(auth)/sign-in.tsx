@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useCallback, useRef, useState } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, TextInput, View } from "react-native";
 import { useRouter } from "expo-router";
 import { MaterialIcons } from "@expo/vector-icons";
@@ -6,6 +6,8 @@ import {
   AppleLogoSvg,
   Button,
   GoogleLogoSvg,
+  GoogleOAuthBridge,
+  getGoogleOAuthPlatformStatus,
   ScreenContainer,
   ScreenHeader,
   TelemetryText,
@@ -28,8 +30,9 @@ export default function SignInScreen() {
   const [emailFocused, setEmailFocused] = useState(false);
   const [passFocused, setPassFocused] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const googlePromptRef = useRef<(() => void) | null>(null);
 
-  const finishSignInNavigation = () => {
+  const finishSignInNavigation = useCallback(() => {
     const hadGuestData = useAppStore.getState().hasGuestData;
     if (hadGuestData) {
       router.replace(ROUTES.mergeGuestData);
@@ -37,9 +40,39 @@ export default function SignInScreen() {
       clearGuestFlags();
       router.replace(resolvePostAuthHref());
     }
-  };
+  }, [clearGuestFlags, router]);
+
+  const handleGoogleIdToken = useCallback(
+    async (idToken: string) => {
+      const res = await authService.signInWithProvider("google", idToken);
+      setSubmitting(false);
+      if (res.ok) {
+        setErrorMsg(null);
+        finishSignInNavigation();
+      } else {
+        setErrorMsg(res.error ?? "Unable to sign in with Google.");
+      }
+    },
+    [finishSignInNavigation]
+  );
 
   const handleSocialSignIn = async (provider: SocialProvider) => {
+    if (provider === "google") {
+      const status = getGoogleOAuthPlatformStatus();
+      if (!status.configured) {
+        setErrorMsg(status.missingMessage);
+        return;
+      }
+      if (!googlePromptRef.current) {
+        setErrorMsg("Google Sign-In is initializing. Please try again in a moment.");
+        return;
+      }
+      setErrorMsg(null);
+      setSubmitting(true);
+      googlePromptRef.current();
+      return;
+    }
+
     setSubmitting(true);
     const res = await authService.signInWithProvider(provider);
     setSubmitting(false);
@@ -99,6 +132,19 @@ export default function SignInScreen() {
           />
 
           {/* Social Sign In */}
+          <GoogleOAuthBridge
+            onPromptReady={(fn) => {
+              googlePromptRef.current = fn;
+            }}
+            onIdToken={handleGoogleIdToken}
+            onError={(msg) => {
+              setSubmitting(false);
+              setErrorMsg(msg);
+            }}
+            onCancel={() => {
+              setSubmitting(false);
+            }}
+          />
           <View style={{ gap: SPACING.sm }}>
             <Button
               variant="ghost"

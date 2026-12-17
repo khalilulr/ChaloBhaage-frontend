@@ -47,9 +47,9 @@ export interface ProfileUpdatePayload {
 
 export interface AuthService {
   signIn(credentials: AuthCredentials): Promise<AuthResult>;
-  signInWithProvider(provider: SocialProvider): Promise<AuthResult>;
+  signInWithProvider(provider: SocialProvider, idToken?: string): Promise<AuthResult>;
   signUp(credentials: AuthCredentials): Promise<AuthResult>;
-  signUpWithProvider(provider: SocialProvider): Promise<AuthResult>;
+  signUpWithProvider(provider: SocialProvider, idToken?: string): Promise<AuthResult>;
   sendPasswordReset(email: string): Promise<{ ok: boolean; error?: string }>;
   signOut(): Promise<void>;
   mergeGuestData(payload: GuestProgressPayload): Promise<MergeGuestResult>;
@@ -77,15 +77,25 @@ function deriveInitialDisplayName(email: string, provided?: string): string {
   return base.slice(0, 24) || "Runner";
 }
 
-function formatAuthError(err: unknown, fallback: string): string {
+function formatAuthError(
+  err: unknown,
+  fallback: string,
+  mode: "email" | "oauth" = "email"
+): string {
   if (err instanceof ApiError) {
     if (err.code === "NETWORK_OFFLINE" || err.code === "NETWORK_ERROR") {
       return "Network error. Check your connection and try again.";
     }
     if (err.status === 401 || err.code === "INVALID_CREDENTIALS") {
+      if (mode === "oauth" && err.message) {
+        return err.message;
+      }
       return "Incorrect email or password. Please try again.";
     }
     if (err.status === 409 || err.code === "EMAIL_TAKEN") {
+      if (mode === "oauth") {
+        return "This account is already registered. Sign in instead.";
+      }
       return "This email is already used. Sign in instead.";
     }
     if (err.status === 429 || err.code === "RATE_LIMITED") {
@@ -96,6 +106,42 @@ function formatAuthError(err: unknown, fallback: string): string {
     }
   }
   return fallback;
+}
+
+async function persistAuthenticatedSession(
+  auth: AuthTokensResponseDto,
+  provider: SocialProvider | "email",
+  fallbackEmail: string,
+  fallbackDisplayName: string
+): Promise<NonNullable<AuthResult["user"]>> {
+  const me = await apiClient
+    .request<MeResponseDto>("/v1/me", {
+      overrideAccessToken: auth.access_token,
+      retryOn401: false,
+    })
+    .catch(() => null);
+
+  const displayName = me?.display_name || fallbackDisplayName;
+  const email = me?.email ?? fallbackEmail;
+
+  useAppStore.getState().signInAsUser({
+    userId: auth.user_id,
+    accessToken: auth.access_token,
+    refreshToken: auth.refresh_token,
+    displayName,
+    email,
+    provider,
+    isPro: me?.premium ?? false,
+    accountStatus: me?.account_status ?? auth.account_status ?? "active",
+    scheduledDeletionFor: me?.scheduled_for ?? auth.scheduled_for ?? null,
+  });
+
+  return {
+    id: auth.user_id,
+    displayName,
+    email,
+    provider,
+  };
 }
 
 export const authService: AuthService = {
@@ -119,35 +165,14 @@ export const authService: AuthService = {
         },
       });
 
-      const me = await apiClient
-        .request<MeResponseDto>("/v1/me", {
-          overrideAccessToken: auth.access_token,
-          retryOn401: false,
-        })
-        .catch(() => null);
+      const user = await persistAuthenticatedSession(
+        auth,
+        "email",
+        trimmedEmail,
+        deriveInitialDisplayName(trimmedEmail)
+      );
 
-      const displayName = me?.display_name || deriveInitialDisplayName(trimmedEmail);
-      useAppStore.getState().signInAsUser({
-        userId: auth.user_id,
-        accessToken: auth.access_token,
-        refreshToken: auth.refresh_token,
-        displayName,
-        email: me?.email ?? trimmedEmail,
-        provider: "email",
-        isPro: me?.premium ?? false,
-        accountStatus: me?.account_status ?? auth.account_status ?? "active",
-        scheduledDeletionFor: me?.scheduled_for ?? auth.scheduled_for ?? null,
-      });
-
-      return {
-        ok: true,
-        user: {
-          id: auth.user_id,
-          displayName,
-          email: me?.email ?? trimmedEmail,
-          provider: "email",
-        },
-      };
+      return { ok: true, user };
     } catch (err) {
       return {
         ok: false,
@@ -156,12 +181,39 @@ export const authService: AuthService = {
     }
   },
 
-  async signInWithProvider(provider) {
+  async signInWithProvider(provider, idToken) {
     const label = provider === "google" ? "Google" : "Apple";
-    return {
-      ok: false,
-      error: `${label} Sign-In requires native OAuth credentials. Please sign in with Email.`,
-    };
+    if (provider !== "google") {
+      return {
+        ok: false,
+        error: `${label} Sign-In requires native OAuth credentials. Please sign in with Email.`,
+      };
+    }
+    if (!idToken) {
+      return {
+        ok: false,
+        error: "Missing Google ID token. Please try Google Sign-In again.",
+      };
+    }
+
+    try {
+      const auth = await apiClient.request<AuthTokensResponseDto>("/v1/auth/login", {
+        method: "POST",
+        auth: false,
+        body: {
+          provider: "google",
+          id_token: idToken,
+        },
+      });
+
+      const user = await persistAuthenticatedSession(auth, "google", "", "Google User");
+      return { ok: true, user };
+    } catch (err) {
+      return {
+        ok: false,
+        error: formatAuthError(err, "Unable to sign in with Google. Please try again.", "oauth"),
+      };
+    }
   },
 
   async signUp({ email, password, displayName }) {
@@ -220,12 +272,39 @@ export const authService: AuthService = {
     }
   },
 
-  async signUpWithProvider(provider) {
+  async signUpWithProvider(provider, idToken) {
     const label = provider === "google" ? "Google" : "Apple";
-    return {
-      ok: false,
-      error: `${label} Sign-Up requires native OAuth credentials. Please sign up with Email.`,
-    };
+    if (provider !== "google") {
+      return {
+        ok: false,
+        error: `${label} Sign-Up requires native OAuth credentials. Please sign up with Email.`,
+      };
+    }
+    if (!idToken) {
+      return {
+        ok: false,
+        error: "Missing Google ID token. Please try Google Sign-Up again.",
+      };
+    }
+
+    try {
+      const auth = await apiClient.request<AuthTokensResponseDto>("/v1/auth/signup", {
+        method: "POST",
+        auth: false,
+        body: {
+          provider: "google",
+          id_token: idToken,
+        },
+      });
+
+      const user = await persistAuthenticatedSession(auth, "google", "", "Google User");
+      return { ok: true, user };
+    } catch (err) {
+      return {
+        ok: false,
+        error: formatAuthError(err, "Could not sign up with Google. Please try again.", "oauth"),
+      };
+    }
   },
 
   async sendPasswordReset(email) {
