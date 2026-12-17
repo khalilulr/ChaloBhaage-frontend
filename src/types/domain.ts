@@ -3,6 +3,35 @@ export type ActivityStatus = "Verified" | "Review" | "Verifying" | "Rejected";
 export type RaceRole = "host" | "member";
 export type DistanceUnit = "km" | "mi";
 export type PaceUnit = "min/km" | "min/mi";
+export type ActivitySource = "guest" | "account";
+
+export interface ConsentPreferences {
+  gps: boolean;
+  area: boolean;
+  marketing: boolean;
+}
+
+export type RewardEligibilityReason =
+  "eligible" | "below_min_distance" | "speed_exceeded" | "daily_cap_reached";
+
+export interface RoutePoint {
+  latitude: number;
+  longitude: number;
+  timestampMs: number;
+  accuracyM?: number;
+  speedMps?: number;
+}
+
+export interface ActiveRunDraft {
+  id: string;
+  startedAt: string;
+  status: "running" | "paused";
+  accumulatedActiveSec: number;
+  lastTickMs: number;
+  distanceKm: number;
+  routePoints: RoutePoint[];
+  currentPaceSecPerKm: number | null;
+}
 
 export interface UserProfile {
   id: string;
@@ -29,10 +58,19 @@ export interface ActivitySummary {
   dateLabel: string;
   distanceKm: number;
   durationMin: number;
+  durationSec?: number;
   paceLabel: string;
   status: ActivityStatus;
   coinsLabel: string;
   isThisWeek: boolean;
+  source?: ActivitySource;
+  synced?: boolean;
+  startedAt?: string;
+  routePoints?: RoutePoint[];
+  coinsEarned?: number;
+  heldCoins?: number;
+  rewardReason?: RewardEligibilityReason;
+  splitsSec?: number[];
 }
 
 export interface LevelSummary {

@@ -4,7 +4,7 @@ import { COLORS, RADII } from "@/theme/tokens";
 import { TelemetryText } from "./TelemetryText";
 
 export type BadgeVariant =
-  "pro" | "success" | "warning" | "error" | "cyan" | "streak" | "coins" | "neutral";
+  "lime" | "pro" | "success" | "warning" | "error" | "cyan" | "streak" | "coins" | "neutral";
 
 export interface BadgeProps {
   label: string;
@@ -15,6 +15,7 @@ export interface BadgeProps {
 }
 
 const BADGE_PALETTE: Record<BadgeVariant, { bg: string; text: string; border?: string }> = {
+  lime: { bg: COLORS.primary, text: COLORS.onPrimary },
   pro: { bg: COLORS.royalGold, text: COLORS.onRoyalGold },
   success: { bg: COLORS.success, text: COLORS.onSuccess },
   warning: { bg: COLORS.warning, text: COLORS.onWarning },

@@ -85,8 +85,16 @@ export default function SignInScreen() {
           <ScreenHeader
             title="Sign in"
             showBack
-            backLabel="Back to Welcome"
-            onBackPress={() => router.replace(ROUTES.welcome)}
+            backLabel="Back"
+            onBackPress={() => {
+              if (router.canGoBack()) {
+                router.back();
+              } else if (useAppStore.getState().isGuestMode) {
+                router.replace(ROUTES.homeDashboard);
+              } else {
+                router.replace(ROUTES.welcome);
+              }
+            }}
           />
 
           {/* Social Sign In */}

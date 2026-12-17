@@ -47,12 +47,13 @@ export const ROUTES = {
   streak: "/(tabs)/streak",
   wallet: "/(tabs)/wallet",
 
-  // Live Tracking & Race Lobby — NO bottom tab bar (5)
+  // Live Tracking & Race Lobby — NO bottom tab bar (5 + post-run summary)
   liveRunTracking: "/(tracking)/live-run",
   liveWalkTracking: "/(tracking)/live-walk",
   liveTreadmill: "/(tracking)/live-treadmill",
   liveMultiplayerRace: "/(tracking)/live-race",
   raceLobby: "/(tracking)/race-lobby",
+  runSummary: "/(tracking)/run-summary",
 
   // Modals & Celebrations (6)
   createShareCard: "/(modals)/create-share-card",
@@ -79,10 +80,13 @@ export interface RouteParamMap {
   [ROUTES.homeDashboard]: { mode?: "guest" };
   [ROUTES.competitiveProfile]: { mode?: "guest" };
   [ROUTES.activityDetailSplits]: {
+    id?: string;
     type?: ActivityType;
     from?: "history" | "finish";
     status?: "verified" | "review" | "verifying" | "rejected";
   };
+  [ROUTES.liveRunTracking]: { resume?: string };
+  [ROUTES.runSummary]: { id?: string };
   [ROUTES.badges]: { mode?: "edit" };
   [ROUTES.raceArenaHub]: { code?: string };
   [ROUTES.raceLobby]: { role?: RaceRole };
