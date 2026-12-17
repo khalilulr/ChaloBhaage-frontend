@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, RefreshControl, View } from "react-native";
-import { useRouter } from "expo-router";
+import { useRouter, useSegments } from "expo-router";
 import { MaterialIcons } from "@expo/vector-icons";
 import {
   Badge,
   Button,
   Card,
+  ConfirmModal,
   ProgressRing,
   ScreenContainer,
   Skeleton,
@@ -13,6 +14,7 @@ import {
 } from "@/components";
 import { useRequireAuth } from "@/hooks/useRequireAuth";
 import { buildHref, ROUTES } from "@/navigation/routes";
+import { formatDurationMMSS } from "@/services";
 import { mockHomeService, type HomeDashboardPayload } from "@/services/home";
 import { useAppStore } from "@/stores/useAppStore";
 import { COLORS, RADII, SPACING } from "@/theme/tokens";
@@ -53,15 +55,22 @@ function getActivityAccent(run: ActivitySummary) {
 
 export default function HomeDashboardScreen() {
   const router = useRouter();
+  const segments = useSegments();
+  const isFocused = segments[0] === "(tabs)" && (segments[1] === "home" || !segments[1]);
   const { isAuthenticated, isGuest, guard } = useRequireAuth();
 
   const userDisplayName = useAppStore((s) => s.userDisplayName);
   const isPro = useAppStore((s) => s.isPro);
   const isOffline = useAppStore((s) => s.isOffline);
+  const hasHydrated = useAppStore((s) => s.hasHydrated);
+  const needsDraftRecovery = useAppStore((s) => s.needsDraftRecovery);
   const guestData = useAppStore((s) => s.guestData);
+  const activeRunDraft = useAppStore((s) => s.activeRunDraft);
   const mergedActivities = useAppStore((s) => s.mergedActivities);
   const homeStatus = useAppStore((s) => s.homeStatus);
   const setHomeStatus = useAppStore((s) => s.setHomeStatus);
+  const startOrUpdateActiveRun = useAppStore((s) => s.startOrUpdateActiveRun);
+  const clearDraftRecovery = useAppStore((s) => s.clearDraftRecovery);
   const openStartSheet = useAppStore((s) => s.openStartSheet);
 
   const [payload, setPayload] = useState<HomeDashboardPayload | null>(null);
@@ -120,12 +129,26 @@ export default function HomeDashboardScreen() {
   const avatarInitial = isGuest ? "G" : (firstName[0]?.toUpperCase() ?? "A");
 
   const guestTotalKm = guestData.runs.reduce((sum, item) => sum + item.distanceKm, 0);
+  const guestBestPace = (() => {
+    let bestSecPerKm: number | null = null;
+    for (const r of guestData.runs) {
+      if (r.distanceKm < 0.05) continue;
+      const durSec = r.durationSec ?? r.durationMin * 60;
+      if (durSec <= 0) continue;
+      const pace = Math.round(durSec / r.distanceKm);
+      if (bestSecPerKm === null || pace < bestSecPerKm) bestSecPerKm = pace;
+    }
+    if (bestSecPerKm === null) return "—";
+    const bounded = Math.min(Math.max(bestSecPerKm, 90), 3599);
+    return `${String(Math.floor(bounded / 60)).padStart(2, "0")}:${String(bounded % 60).padStart(2, "0")}`;
+  })();
 
   const signedInRuns: ActivitySummary[] = effectivePayload
-    ? [...mergedActivities, ...effectivePayload.recentRuns].slice(
-        0,
-        mergedActivities.length > 0 ? 4 : 2
-      )
+    ? (() => {
+        const mergedIds = new Set(mergedActivities.map((item) => item.id));
+        const uniqueMock = effectivePayload.recentRuns.filter((item) => !mergedIds.has(item.id));
+        return [...mergedActivities, ...uniqueMock].slice(0, mergedActivities.length > 0 ? 4 : 2);
+      })()
     : [];
   const displayedRuns = isGuest ? guestData.runs : signedInRuns;
 
@@ -169,19 +192,30 @@ export default function HomeDashboardScreen() {
   };
 
   const handleOpenHistory = () => {
-    guard("Activity History", () => router.push(ROUTES.history), {
-      pathname: ROUTES.history,
-    });
+    router.push(ROUTES.history);
   };
 
   const handleOpenActivityDetail = (run: ActivitySummary) => {
     const statusParam = run.status.toLowerCase() as
       "verified" | "review" | "verifying" | "rejected";
+    if (isGuest && run.source === "guest") {
+      router.push(
+        buildHref(ROUTES.activityDetailSplits, {
+          id: run.id,
+          type: run.type,
+          from: "history",
+          status: statusParam,
+        })
+      );
+      return;
+    }
+
     guard(
       "Activity Details",
       () =>
         router.push(
           buildHref(ROUTES.activityDetailSplits, {
+            id: run.id,
             type: run.type,
             from: "history",
             status: statusParam,
@@ -190,6 +224,7 @@ export default function HomeDashboardScreen() {
       {
         pathname: ROUTES.activityDetailSplits,
         params: {
+          id: run.id,
           type: run.type,
           from: "history",
           status: statusParam,
@@ -341,7 +376,9 @@ export default function HomeDashboardScreen() {
                 Guest Mode active
               </TelemetryText>
               <TelemetryText variant="bodySm" color={COLORS.textSecondary}>
-                Runs and coins are saved locally on this device.
+                {guestData.heldCoins > 0
+                  ? `Create an account to unlock ${guestData.heldCoins} coins. Local data is lost if you uninstall or clear app data.`
+                  : "Runs and coins are saved locally on this device and are lost if you uninstall or clear app data."}
               </TelemetryText>
             </View>
           </View>
@@ -351,6 +388,27 @@ export default function HomeDashboardScreen() {
             label="Upgrade Free Account to Unlock"
             onPress={() => router.push(ROUTES.signUp)}
           />
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: SPACING.sm,
+            }}
+          >
+            <Button
+              variant="secondary"
+              label="Sign in"
+              onPress={() => router.push(ROUTES.signIn)}
+              style={{ flex: 1, minHeight: 42 }}
+            />
+            <Button
+              variant="ghost"
+              label="Settings"
+              onPress={() => router.push(ROUTES.settings)}
+              style={{ flex: 1, minHeight: 42 }}
+            />
+          </View>
         </Card>
       ) : null}
 
@@ -789,13 +847,13 @@ export default function HomeDashboardScreen() {
       </View>
 
       {/* Total Stats Strip */}
-      <Pressable
-        accessibilityRole="button"
-        disabled={!isGuest}
-        onPress={handleOpenHistory}
-        style={{ flexDirection: "row", gap: SPACING.gap }}
-      >
-        <Card variant="surface" padding={SPACING.gap} style={{ flex: 1, gap: SPACING.xs }}>
+      <View style={{ flexDirection: "row", gap: SPACING.gap }}>
+        <Card
+          variant="surface"
+          padding={SPACING.gap}
+          onPress={isGuest ? handleOpenHistory : undefined}
+          style={{ flex: 1, gap: SPACING.xs }}
+        >
           <TelemetryText variant="labelSm" color={COLORS.textSecondary} uppercase>
             TOTAL KM
           </TelemetryText>
@@ -803,19 +861,36 @@ export default function HomeDashboardScreen() {
             {isGuest ? guestTotalKm.toFixed(1) : (userStats?.totalKm ?? 142.8).toFixed(1)}
           </TelemetryText>
         </Card>
-        <Card variant="surface" padding={SPACING.gap} style={{ flex: 1, gap: SPACING.xs }}>
+        <Card
+          variant="surface"
+          padding={SPACING.gap}
+          onPress={isGuest ? handleOpenHistory : undefined}
+          style={{ flex: 1, gap: SPACING.xs }}
+        >
           <TelemetryText variant="labelSm" color={COLORS.textSecondary} uppercase>
             BEST PACE
           </TelemetryText>
           <TelemetryText
             variant="displayStat"
-            color={isGuest ? COLORS.textSecondary : COLORS.primary}
+            color={isGuest && guestBestPace === "—" ? COLORS.textSecondary : COLORS.primary}
             tabular
           >
-            {isGuest ? "—" : (userStats?.bestPace ?? "4:48")}
+            {isGuest ? guestBestPace : (userStats?.bestPace ?? "4:48")}
           </TelemetryText>
         </Card>
-        <Card variant="surface" padding={SPACING.gap} style={{ flex: 1, gap: SPACING.xs }}>
+        <Card
+          variant="surface"
+          padding={SPACING.gap}
+          onPress={
+            isGuest
+              ? () =>
+                  guard("Career Race Wins", () => router.push(ROUTES.raceArenaHub), {
+                    pathname: ROUTES.raceArenaHub,
+                  })
+              : undefined
+          }
+          style={{ flex: 1, gap: SPACING.xs }}
+        >
           <View
             style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}
           >
@@ -832,7 +907,7 @@ export default function HomeDashboardScreen() {
             {isGuest ? "—" : String(userStats?.raceWins ?? 4)}
           </TelemetryText>
         </Card>
-      </Pressable>
+      </View>
 
       {/* Recent Runs Section */}
       <View style={{ gap: SPACING.gap }}>
@@ -856,12 +931,7 @@ export default function HomeDashboardScreen() {
               gap: SPACING.xs,
             }}
           >
-            {isGuest ? <MaterialIcons name="lock" size={14} color={COLORS.textSecondary} /> : null}
-            <TelemetryText
-              variant="bodySm"
-              color={isGuest ? COLORS.textSecondary : COLORS.primary}
-              style={{ fontWeight: "600" }}
-            >
+            <TelemetryText variant="bodySm" color={COLORS.primary} style={{ fontWeight: "600" }}>
               View All
             </TelemetryText>
           </Pressable>
@@ -974,10 +1044,13 @@ export default function HomeDashboardScreen() {
                     </View>
                   </View>
                   <View style={{ flexDirection: "row", alignItems: "center", gap: SPACING.xs }}>
-                    {isGuest ? (
+                    {isGuest && run.source !== "guest" ? (
                       <MaterialIcons name="lock" size={14} color={COLORS.textSecondary} />
                     ) : null}
-                    <Badge variant={accent.badgeVariant} label={accent.badgeLabel} />
+                    <Badge
+                      variant={isGuest && run.source === "guest" ? "warning" : accent.badgeVariant}
+                      label={isGuest && run.source === "guest" ? "Device only" : accent.badgeLabel}
+                    />
                   </View>
                 </Card>
               );
@@ -985,6 +1058,29 @@ export default function HomeDashboardScreen() {
           </View>
         )}
       </View>
+
+      <ConfirmModal
+        visible={Boolean(hasHydrated && isFocused && needsDraftRecovery && activeRunDraft)}
+        title="Unfinished run found"
+        description={
+          activeRunDraft
+            ? `${activeRunDraft.distanceKm.toFixed(2)} km · ${formatDurationMMSS(
+                activeRunDraft.accumulatedActiveSec
+              )} was still active. Resume or discard this run?`
+            : undefined
+        }
+        confirmLabel="Resume run"
+        cancelLabel="Discard"
+        confirmVariant="primary"
+        onConfirm={() => {
+          clearDraftRecovery();
+          router.push(buildHref(ROUTES.liveRunTracking, { resume: "1" }));
+        }}
+        onCancel={() => {
+          clearDraftRecovery();
+          startOrUpdateActiveRun(null);
+        }}
+      />
     </ScreenContainer>
   );
 }
