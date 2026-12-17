@@ -1,11 +1,990 @@
-import React from "react";
-import { useLocalSearchParams } from "expo-router";
-import { StubScreen } from "@/components/layout/StubScreen";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { Pressable, RefreshControl, View } from "react-native";
+import { useRouter } from "expo-router";
+import { MaterialIcons } from "@expo/vector-icons";
+import {
+  Badge,
+  Button,
+  Card,
+  ProgressRing,
+  ScreenContainer,
+  Skeleton,
+  TelemetryText,
+} from "@/components";
+import { useRequireAuth } from "@/hooks/useRequireAuth";
+import { buildHref, ROUTES } from "@/navigation/routes";
+import { mockHomeService, type HomeDashboardPayload } from "@/services/home";
+import { useAppStore } from "@/stores/useAppStore";
+import { COLORS, RADII, SPACING } from "@/theme/tokens";
+import type { ActivitySummary } from "@/types/domain";
 
-export default function Screen() {
-  const params = useLocalSearchParams<{ mode?: string }>();
-  const summary = JSON.stringify(params);
+function getActivityAccent(run: ActivitySummary) {
+  if (run.status === "Review") {
+    return {
+      icon: "directions-run" as const,
+      iconColor: COLORS.warning,
+      badgeVariant: "warning" as const,
+      badgeLabel: "Review",
+    };
+  }
+  if (run.status === "Verifying") {
+    return {
+      icon: "directions-run" as const,
+      iconColor: COLORS.electricCyan,
+      badgeVariant: "cyan" as const,
+      badgeLabel: "Verifying",
+    };
+  }
+  if (run.status === "Rejected") {
+    return {
+      icon: "directions-run" as const,
+      iconColor: COLORS.error,
+      badgeVariant: "error" as const,
+      badgeLabel: "Rejected",
+    };
+  }
+  return {
+    icon: "route" as const,
+    iconColor: COLORS.electricCyan,
+    badgeVariant: "success" as const,
+    badgeLabel: "Verified",
+  };
+}
+
+export default function HomeDashboardScreen() {
+  const router = useRouter();
+  const { isAuthenticated, isGuest, guard } = useRequireAuth();
+
+  const userDisplayName = useAppStore((s) => s.userDisplayName);
+  const isPro = useAppStore((s) => s.isPro);
+  const isOffline = useAppStore((s) => s.isOffline);
+  const guestData = useAppStore((s) => s.guestData);
+  const mergedActivities = useAppStore((s) => s.mergedActivities);
+  const homeStatus = useAppStore((s) => s.homeStatus);
+  const setHomeStatus = useAppStore((s) => s.setHomeStatus);
+  const openStartSheet = useAppStore((s) => s.openStartSheet);
+
+  const [payload, setPayload] = useState<HomeDashboardPayload | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [startPressed, setStartPressed] = useState(false);
+  const [racePressed, setRacePressed] = useState(false);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const runFetch = useCallback(
+    async (options?: { simulateError?: boolean; isPullRefresh?: boolean }) => {
+      if (!isAuthenticated) return;
+
+      if (options?.isPullRefresh) {
+        setRefreshing(true);
+      } else {
+        setHomeStatus("loading");
+      }
+
+      try {
+        const res = await mockHomeService.fetchDashboard({
+          simulateError: options?.simulateError ?? false,
+        });
+        if (!mountedRef.current) return;
+        setPayload(res);
+        setHomeStatus("ready");
+      } catch {
+        if (!mountedRef.current) return;
+        setHomeStatus("error");
+      } finally {
+        if (mountedRef.current) {
+          setRefreshing(false);
+        }
+      }
+    },
+    [isAuthenticated, setHomeStatus]
+  );
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const timer = setTimeout(() => {
+      void runFetch({ simulateError: isOffline });
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [isAuthenticated, isOffline, runFetch]);
+
+  const effectivePayload = isAuthenticated ? payload : null;
+
+  const firstName = userDisplayName.trim().split(/\s+/)[0] || (isGuest ? "Guest" : "Aarav");
+  const avatarInitial = isGuest ? "G" : (firstName[0]?.toUpperCase() ?? "A");
+
+  const guestTotalKm = guestData.runs.reduce((sum, item) => sum + item.distanceKm, 0);
+
+  const signedInRuns: ActivitySummary[] = effectivePayload
+    ? [...mergedActivities, ...effectivePayload.recentRuns].slice(
+        0,
+        mergedActivities.length > 0 ? 4 : 2
+      )
+    : [];
+  const displayedRuns = isGuest ? guestData.runs : signedInRuns;
+
+  const currentLevel = effectivePayload?.currentLevel;
+  const userStats = effectivePayload?.user;
+
+  const handleOpenStreak = () => {
+    guard("your Streak", () => router.push(ROUTES.streak), {
+      pathname: ROUTES.streak,
+    });
+  };
+
+  const handleOpenWallet = () => {
+    guard("your Wallet", () => router.push(ROUTES.wallet), {
+      pathname: ROUTES.wallet,
+    });
+  };
+
+  const handleOpenLevels = () => {
+    guard("14-Level Road", () => router.push(ROUTES.levelsMap), {
+      pathname: ROUTES.levelsMap,
+    });
+  };
+
+  const handleStartLevelRun = () => {
+    guard("Level Run", () => router.push(ROUTES.liveRunTracking), {
+      pathname: ROUTES.levelsMap,
+    });
+  };
+
+  const handleOpenRaceRoom = () => {
+    guard("Race Room", () => router.push(ROUTES.raceArenaHub), {
+      pathname: ROUTES.raceArenaHub,
+    });
+  };
+
+  const handleOpenPendingUploads = () => {
+    guard("Pending Uploads", () => router.push(ROUTES.pendingUploads), {
+      pathname: ROUTES.pendingUploads,
+    });
+  };
+
+  const handleOpenHistory = () => {
+    guard("Activity History", () => router.push(ROUTES.history), {
+      pathname: ROUTES.history,
+    });
+  };
+
+  const handleOpenActivityDetail = (run: ActivitySummary) => {
+    const statusParam = run.status.toLowerCase() as
+      "verified" | "review" | "verifying" | "rejected";
+    guard(
+      "Activity Details",
+      () =>
+        router.push(
+          buildHref(ROUTES.activityDetailSplits, {
+            type: run.type,
+            from: "history",
+            status: statusParam,
+          })
+        ),
+      {
+        pathname: ROUTES.activityDetailSplits,
+        params: {
+          type: run.type,
+          from: "history",
+          status: statusParam,
+        },
+      }
+    );
+  };
+
   return (
-    <StubScreen routeKey="homeDashboard" paramsSummary={summary === "{}" ? undefined : summary} />
+    <ScreenContainer
+      edges={["top", "left", "right"]}
+      horizontalPadding={SPACING.md}
+      bottomPadding={SPACING.xl}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={() => void runFetch({ simulateError: isOffline, isPullRefresh: true })}
+          tintColor={COLORS.primary}
+          colors={[COLORS.primary]}
+        />
+      }
+      contentContainerStyle={{ paddingTop: SPACING.md, gap: SPACING.md }}
+    >
+      {/* Top Header Bar */}
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: SPACING.sm,
+        }}
+      >
+        <View style={{ flexDirection: "row", alignItems: "center", gap: SPACING.sm, flex: 1 }}>
+          <View
+            style={{
+              width: 40,
+              height: 40,
+              borderRadius: RADII.full,
+              backgroundColor: COLORS.elevated,
+              borderWidth: 1,
+              borderColor: COLORS.primary,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <TelemetryText variant="headlineMd" color={COLORS.primary}>
+              {avatarInitial}
+            </TelemetryText>
+          </View>
+          <View style={{ flex: 1 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: SPACING.xs }}>
+              <TelemetryText variant="headlineMd" color={COLORS.textPrimary}>
+                {isGuest ? "Hey, Guest" : `Hey, ${firstName}`}
+              </TelemetryText>
+              {!isGuest && (isPro || userStats?.isPro) ? <Badge variant="pro" label="PRO" /> : null}
+            </View>
+            <TelemetryText variant="bodySm" color={COLORS.textSecondary}>
+              {isGuest
+                ? "Guest Mode · Local Progress"
+                : `${userStats?.tierLabel ?? "Gold I"} · Level ${currentLevel?.level ?? 5}`}
+            </TelemetryText>
+          </View>
+        </View>
+
+        <View style={{ flexDirection: "row", alignItems: "center", gap: SPACING.xs }}>
+          {/* Streak Pill */}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={isGuest ? "Streak locked — sign in" : "View streak"}
+            onPress={handleOpenStreak}
+            style={{
+              minHeight: 44,
+              paddingHorizontal: SPACING.gap,
+              borderRadius: RADII.full,
+              backgroundColor: COLORS.elevated,
+              borderWidth: 1,
+              borderColor: COLORS.borderSubtle,
+              flexDirection: "row",
+              alignItems: "center",
+              gap: SPACING.xs,
+            }}
+          >
+            <MaterialIcons
+              name={isGuest ? "lock" : "local-fire-department"}
+              size={16}
+              color={isGuest ? COLORS.textSecondary : COLORS.pulseOrange}
+            />
+            <TelemetryText
+              variant="labelSm"
+              color={isGuest ? COLORS.textSecondary : COLORS.pulseOrange}
+              tabular
+            >
+              {isGuest ? "—" : String(userStats?.streakDays ?? 12)}
+            </TelemetryText>
+          </Pressable>
+
+          {/* Coin Pill */}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={isGuest ? "Wallet locked — sign in" : "Open wallet"}
+            onPress={handleOpenWallet}
+            style={{
+              minHeight: 44,
+              paddingHorizontal: SPACING.gap,
+              borderRadius: RADII.full,
+              backgroundColor: COLORS.elevated,
+              borderWidth: 1,
+              borderColor: COLORS.borderSubtle,
+              flexDirection: "row",
+              alignItems: "center",
+              gap: SPACING.xs,
+            }}
+          >
+            <MaterialIcons
+              name={isGuest ? "lock" : "monetization-on"}
+              size={16}
+              color={isGuest ? COLORS.textSecondary : COLORS.royalGold}
+            />
+            <TelemetryText
+              variant="labelSm"
+              color={isGuest ? COLORS.textSecondary : COLORS.royalGold}
+              tabular
+            >
+              {isGuest ? "—" : String(userStats?.coins ?? 850)}
+            </TelemetryText>
+          </Pressable>
+        </View>
+      </View>
+
+      {/* Guest Mode Banner */}
+      {isGuest ? (
+        <Card
+          variant="surface"
+          padding={SPACING.md}
+          style={{
+            borderColor: COLORS.primary,
+            gap: SPACING.sm,
+          }}
+        >
+          <View style={{ flexDirection: "row", alignItems: "flex-start", gap: SPACING.sm }}>
+            <MaterialIcons
+              name="person-outline"
+              size={20}
+              color={COLORS.primary}
+              style={{ marginTop: 2 }}
+            />
+            <View style={{ flex: 1, gap: SPACING.xs }}>
+              <TelemetryText variant="headlineMd" color={COLORS.textPrimary}>
+                Guest Mode active
+              </TelemetryText>
+              <TelemetryText variant="bodySm" color={COLORS.textSecondary}>
+                Runs and coins are saved locally on this device.
+              </TelemetryText>
+            </View>
+          </View>
+          <Button
+            variant="primary"
+            fullWidth
+            label="Upgrade Free Account to Unlock"
+            onPress={() => router.push(ROUTES.signUp)}
+          />
+        </Card>
+      ) : null}
+
+      {/* Pending Uploads Banner (signed in only) */}
+      {!isGuest && (effectivePayload?.pendingUploadsCount ?? 0) > 0 ? (
+        <Pressable
+          accessibilityRole="button"
+          onPress={handleOpenPendingUploads}
+          style={{
+            minHeight: 48,
+            backgroundColor: COLORS.surface,
+            borderWidth: 1,
+            borderColor: COLORS.warning,
+            borderRadius: RADII.lg,
+            paddingHorizontal: SPACING.md,
+            paddingVertical: SPACING.sm,
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: SPACING.sm,
+          }}
+        >
+          <View style={{ flexDirection: "row", alignItems: "center", gap: SPACING.sm, flex: 1 }}>
+            <MaterialIcons name="cloud-upload" size={20} color={COLORS.warning} />
+            <TelemetryText variant="bodySm" color={COLORS.textPrimary}>
+              {effectivePayload?.pendingUploadsCount} activities waiting to upload
+            </TelemetryText>
+          </View>
+          <MaterialIcons name="chevron-right" size={18} color={COLORS.textSecondary} />
+        </Pressable>
+      ) : null}
+
+      {/* Hero Competitive Level Card + Level Path Mini Strip */}
+      <View style={{ gap: SPACING.sm }}>
+        {isGuest ? (
+          <Pressable accessibilityRole="button" onPress={handleOpenLevels}>
+            <Card variant="surface" padding={SPACING.md} style={{ gap: SPACING.gap }}>
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: SPACING.sm,
+                }}
+              >
+                <View style={{ flex: 1, gap: SPACING.xs }}>
+                  <TelemetryText variant="labelSm" color={COLORS.textSecondary} uppercase>
+                    LEVELS LOCKED
+                  </TelemetryText>
+                  <TelemetryText variant="headlineLg" color={COLORS.onSurface}>
+                    Unlock 14 competitive levels
+                  </TelemetryText>
+                </View>
+                <ProgressRing
+                  progressPct={0}
+                  size={64}
+                  strokeWidth={5}
+                  color={COLORS.textMuted}
+                  trackColor={COLORS.elevated}
+                  label="—"
+                />
+              </View>
+
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: SPACING.sm,
+                }}
+              >
+                <Button
+                  variant="secondary"
+                  label="Start Level Run"
+                  leftIcon={<MaterialIcons name="lock" size={18} color={COLORS.textSecondary} />}
+                  onPress={handleStartLevelRun}
+                  style={{ minHeight: 44 }}
+                />
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={handleOpenLevels}
+                  style={{
+                    minHeight: 44,
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: SPACING.xs,
+                  }}
+                >
+                  <MaterialIcons name="lock" size={14} color={COLORS.textSecondary} />
+                  <TelemetryText
+                    variant="bodySm"
+                    color={COLORS.textSecondary}
+                    style={{ fontWeight: "600" }}
+                  >
+                    Open Levels
+                  </TelemetryText>
+                  <MaterialIcons name="chevron-right" size={18} color={COLORS.textSecondary} />
+                </Pressable>
+              </View>
+
+              <View
+                style={{
+                  paddingTop: SPACING.xs,
+                  borderTopWidth: 1,
+                  borderTopColor: COLORS.borderSubtle,
+                  flexDirection: "row",
+                  alignItems: "center",
+                }}
+              >
+                <View
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: SPACING.xs,
+                    paddingHorizontal: SPACING.sm,
+                    paddingVertical: SPACING.xs,
+                    borderRadius: RADII.full,
+                    backgroundColor: COLORS.elevated,
+                  }}
+                >
+                  <MaterialIcons name="lock" size={15} color={COLORS.textSecondary} />
+                  <TelemetryText variant="labelSm" color={COLORS.textSecondary}>
+                    — Elo · Create account to rank
+                  </TelemetryText>
+                </View>
+              </View>
+            </Card>
+          </Pressable>
+        ) : (
+          <Card variant="surface" padding={SPACING.md} style={{ gap: SPACING.gap }}>
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: SPACING.sm,
+              }}
+            >
+              <View style={{ flex: 1, gap: SPACING.xs }}>
+                <TelemetryText variant="labelSm" color={COLORS.primary} uppercase>
+                  LEVEL {currentLevel?.level ?? 5} · +{currentLevel?.rewardCoins ?? 150} COINS
+                </TelemetryText>
+                <TelemetryText variant="headlineLg" color={COLORS.onSurface} tabular>
+                  {currentLevel?.title ?? "5.0 km under 28:00"}
+                </TelemetryText>
+              </View>
+              <ProgressRing
+                progressPct={currentLevel?.progressPct ?? 70}
+                size={64}
+                strokeWidth={5}
+              />
+            </View>
+
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: SPACING.sm,
+              }}
+            >
+              <Button
+                variant="primary"
+                label="Start Level Run"
+                leftIcon={
+                  <MaterialIcons name="directions-run" size={18} color={COLORS.onPrimary} />
+                }
+                onPress={handleStartLevelRun}
+                style={{ minHeight: 44 }}
+              />
+              <Pressable
+                accessibilityRole="button"
+                onPress={handleOpenLevels}
+                style={{
+                  minHeight: 44,
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: SPACING.xs,
+                }}
+              >
+                <TelemetryText
+                  variant="bodySm"
+                  color={COLORS.primary}
+                  style={{ fontWeight: "600" }}
+                >
+                  Open Levels
+                </TelemetryText>
+                <MaterialIcons name="chevron-right" size={18} color={COLORS.primary} />
+              </Pressable>
+            </View>
+
+            <View
+              style={{
+                paddingTop: SPACING.xs,
+                borderTopWidth: 1,
+                borderTopColor: COLORS.borderSubtle,
+                flexDirection: "row",
+                alignItems: "center",
+              }}
+            >
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: SPACING.xs,
+                  paddingHorizontal: SPACING.sm,
+                  paddingVertical: SPACING.xs,
+                  borderRadius: RADII.full,
+                  backgroundColor: COLORS.elevated,
+                }}
+              >
+                <MaterialIcons name="military-tech" size={16} color={COLORS.electricCyan} />
+                <TelemetryText variant="labelSm" color={COLORS.electricCyan} tabular>
+                  {(userStats?.eloRun ?? 1420).toLocaleString()} Elo ·{" "}
+                  {userStats?.tierLabel ?? "Gold I"}
+                </TelemetryText>
+              </View>
+            </View>
+          </Card>
+        )}
+
+        {/* Level Path Mini Strip */}
+        <Pressable
+          accessibilityRole="button"
+          onPress={handleOpenLevels}
+          style={{
+            minHeight: 48,
+            backgroundColor: COLORS.surface,
+            borderWidth: 1,
+            borderColor: COLORS.borderSubtle,
+            borderRadius: RADII.lg,
+            paddingHorizontal: SPACING.md,
+            paddingVertical: SPACING.sm,
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: SPACING.sm,
+          }}
+        >
+          <View style={{ flexDirection: "row", alignItems: "center", gap: SPACING.xs }}>
+            {isGuest ? (
+              <>
+                {[1, 2, 3, 4].map((node, index) => (
+                  <React.Fragment key={node}>
+                    <View
+                      style={{
+                        width: 32,
+                        height: 32,
+                        borderRadius: RADII.full,
+                        backgroundColor: COLORS.elevated,
+                        borderWidth: 1,
+                        borderColor: COLORS.borderSubtle,
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}
+                    >
+                      <MaterialIcons name="lock" size={14} color={COLORS.textSecondary} />
+                    </View>
+                    {index < 3 ? (
+                      <View
+                        style={{ width: 12, height: 2, backgroundColor: COLORS.borderSubtle }}
+                      />
+                    ) : null}
+                  </React.Fragment>
+                ))}
+              </>
+            ) : (
+              <>
+                <View
+                  style={{
+                    width: 32,
+                    height: 32,
+                    borderRadius: RADII.full,
+                    backgroundColor: COLORS.elevated,
+                    borderWidth: 1,
+                    borderColor: COLORS.success,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <MaterialIcons name="check" size={16} color={COLORS.success} />
+                </View>
+                <View style={{ width: 12, height: 2, backgroundColor: COLORS.success }} />
+                <View
+                  style={{
+                    width: 36,
+                    height: 36,
+                    borderRadius: RADII.full,
+                    backgroundColor: COLORS.primary,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <TelemetryText
+                    variant="displayStat"
+                    color={COLORS.onPrimary}
+                    style={{ fontSize: 16, lineHeight: 20 }}
+                  >
+                    {currentLevel?.level ?? 5}
+                  </TelemetryText>
+                </View>
+                <View style={{ width: 12, height: 2, backgroundColor: COLORS.borderSubtle }} />
+                <View
+                  style={{
+                    width: 32,
+                    height: 32,
+                    borderRadius: RADII.full,
+                    backgroundColor: COLORS.elevated,
+                    borderWidth: 1,
+                    borderColor: COLORS.borderSubtle,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <MaterialIcons name="lock" size={14} color={COLORS.textSecondary} />
+                </View>
+                <View style={{ width: 12, height: 2, backgroundColor: COLORS.borderSubtle }} />
+                <View
+                  style={{
+                    width: 32,
+                    height: 32,
+                    borderRadius: RADII.full,
+                    backgroundColor: COLORS.elevated,
+                    borderWidth: 1,
+                    borderColor: COLORS.borderSubtle,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <MaterialIcons name="lock" size={14} color={COLORS.textSecondary} />
+                </View>
+              </>
+            )}
+          </View>
+
+          <View style={{ flexDirection: "row", alignItems: "center", gap: SPACING.xs }}>
+            {isGuest ? <MaterialIcons name="lock" size={14} color={COLORS.textSecondary} /> : null}
+            <TelemetryText
+              variant="bodySm"
+              color={isGuest ? COLORS.textSecondary : COLORS.primary}
+              style={{ fontWeight: "600" }}
+            >
+              See all levels
+            </TelemetryText>
+          </View>
+        </Pressable>
+      </View>
+
+      {/* Quick-Start Action Row */}
+      <View style={{ flexDirection: "row", gap: SPACING.gap }}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Start Run"
+          onPress={openStartSheet}
+          onPressIn={() => setStartPressed(true)}
+          onPressOut={() => setStartPressed(false)}
+          style={{
+            flex: 1,
+            flexBasis: 0,
+            minHeight: 88,
+            padding: SPACING.md,
+            borderRadius: RADII.lg,
+            backgroundColor: startPressed ? COLORS.primaryPressed : COLORS.primary,
+            justifyContent: "space-between",
+            alignItems: "flex-start",
+            gap: SPACING.sm,
+          }}
+        >
+          <View
+            style={{
+              width: 32,
+              height: 32,
+              borderRadius: RADII.full,
+              backgroundColor: COLORS.canvas,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <MaterialIcons name="directions-run" size={20} color={COLORS.primary} />
+          </View>
+          <TelemetryText
+            variant="headlineMd"
+            color={COLORS.onPrimary}
+            style={{ fontWeight: "700" }}
+          >
+            Start Run
+          </TelemetryText>
+        </Pressable>
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={isGuest ? "Race Room locked — sign in" : "Race Room"}
+          onPress={handleOpenRaceRoom}
+          onPressIn={() => setRacePressed(true)}
+          onPressOut={() => setRacePressed(false)}
+          style={{
+            flex: 1,
+            flexBasis: 0,
+            minHeight: 88,
+            padding: SPACING.md,
+            borderRadius: RADII.lg,
+            backgroundColor: racePressed ? COLORS.surface : COLORS.elevated,
+            borderWidth: 1,
+            borderColor: COLORS.electricCyan,
+            justifyContent: "space-between",
+            alignItems: "flex-start",
+            gap: SPACING.sm,
+          }}
+        >
+          <View
+            style={{
+              width: "100%",
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+            }}
+          >
+            <View
+              style={{
+                width: 32,
+                height: 32,
+                borderRadius: RADII.full,
+                backgroundColor: COLORS.surface,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <MaterialIcons name="flag" size={20} color={COLORS.electricCyan} />
+            </View>
+            {isGuest ? <MaterialIcons name="lock" size={16} color={COLORS.textSecondary} /> : null}
+          </View>
+          <TelemetryText variant="headlineMd" color={COLORS.onElevated}>
+            Race Room
+          </TelemetryText>
+        </Pressable>
+      </View>
+
+      {/* Total Stats Strip */}
+      <Pressable
+        accessibilityRole="button"
+        disabled={!isGuest}
+        onPress={handleOpenHistory}
+        style={{ flexDirection: "row", gap: SPACING.gap }}
+      >
+        <Card variant="surface" padding={SPACING.gap} style={{ flex: 1, gap: SPACING.xs }}>
+          <TelemetryText variant="labelSm" color={COLORS.textSecondary} uppercase>
+            TOTAL KM
+          </TelemetryText>
+          <TelemetryText variant="displayStat" color={COLORS.textPrimary} tabular>
+            {isGuest ? guestTotalKm.toFixed(1) : (userStats?.totalKm ?? 142.8).toFixed(1)}
+          </TelemetryText>
+        </Card>
+        <Card variant="surface" padding={SPACING.gap} style={{ flex: 1, gap: SPACING.xs }}>
+          <TelemetryText variant="labelSm" color={COLORS.textSecondary} uppercase>
+            BEST PACE
+          </TelemetryText>
+          <TelemetryText
+            variant="displayStat"
+            color={isGuest ? COLORS.textSecondary : COLORS.primary}
+            tabular
+          >
+            {isGuest ? "—" : (userStats?.bestPace ?? "4:48")}
+          </TelemetryText>
+        </Card>
+        <Card variant="surface" padding={SPACING.gap} style={{ flex: 1, gap: SPACING.xs }}>
+          <View
+            style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}
+          >
+            <TelemetryText variant="labelSm" color={COLORS.textSecondary} uppercase>
+              RACE WINS
+            </TelemetryText>
+            {isGuest ? <MaterialIcons name="lock" size={12} color={COLORS.textMuted} /> : null}
+          </View>
+          <TelemetryText
+            variant="displayStat"
+            color={isGuest ? COLORS.textSecondary : COLORS.royalGold}
+            tabular
+          >
+            {isGuest ? "—" : String(userStats?.raceWins ?? 4)}
+          </TelemetryText>
+        </Card>
+      </Pressable>
+
+      {/* Recent Runs Section */}
+      <View style={{ gap: SPACING.gap }}>
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "space-between",
+          }}
+        >
+          <TelemetryText variant="headlineMd" color={COLORS.textPrimary}>
+            Recent Runs
+          </TelemetryText>
+          <Pressable
+            accessibilityRole="button"
+            onPress={handleOpenHistory}
+            style={{
+              minHeight: 44,
+              flexDirection: "row",
+              alignItems: "center",
+              gap: SPACING.xs,
+            }}
+          >
+            {isGuest ? <MaterialIcons name="lock" size={14} color={COLORS.textSecondary} /> : null}
+            <TelemetryText
+              variant="bodySm"
+              color={isGuest ? COLORS.textSecondary : COLORS.primary}
+              style={{ fontWeight: "600" }}
+            >
+              View All
+            </TelemetryText>
+          </Pressable>
+        </View>
+
+        {homeStatus === "loading" && !isGuest ? (
+          <View style={{ gap: SPACING.gap }}>
+            <Skeleton height={80} borderRadius={RADII.lg} />
+            <Skeleton height={80} borderRadius={RADII.lg} />
+          </View>
+        ) : homeStatus === "error" && !isGuest ? (
+          <Card
+            variant="surface"
+            padding={SPACING.md}
+            style={{
+              borderColor: COLORS.error,
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: SPACING.sm,
+            }}
+          >
+            <TelemetryText variant="bodySm" color={COLORS.error} style={{ flex: 1 }}>
+              Could not load recent runs.
+            </TelemetryText>
+            <Button
+              variant="secondary"
+              label="Retry"
+              onPress={() => void runFetch({ simulateError: false })}
+              style={{ minHeight: 44 }}
+            />
+          </Card>
+        ) : displayedRuns.length === 0 ? (
+          <Card
+            variant="surface"
+            padding={SPACING.md}
+            style={{ alignItems: "center", gap: SPACING.xs }}
+          >
+            <TelemetryText
+              variant="bodyMd"
+              color={COLORS.textPrimary}
+              style={{ fontWeight: "600" }}
+            >
+              No runs yet
+            </TelemetryText>
+            <TelemetryText
+              variant="bodySm"
+              color={COLORS.textSecondary}
+              style={{ textAlign: "center" }}
+            >
+              Tap Start Run to log your first activity.
+            </TelemetryText>
+          </Card>
+        ) : (
+          <View style={{ gap: SPACING.gap }}>
+            {displayedRuns.map((run) => {
+              const accent = getActivityAccent(run);
+              const titleText =
+                run.id === "1"
+                  ? "Morning Tempo · Dec 12"
+                  : run.id === "2"
+                    ? "Evening Intervals · Dec 10"
+                    : `${run.title} · ${run.dateLabel}`;
+              return (
+                <Card
+                  key={run.id}
+                  variant="surface"
+                  padding={SPACING.md}
+                  onPress={() => handleOpenActivityDetail(run)}
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: SPACING.gap,
+                    minHeight: 80,
+                  }}
+                >
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: SPACING.gap,
+                      flex: 1,
+                    }}
+                  >
+                    <View
+                      style={{
+                        width: 48,
+                        height: 48,
+                        borderRadius: RADII.md,
+                        backgroundColor: COLORS.elevated,
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}
+                    >
+                      <MaterialIcons name={accent.icon} size={24} color={accent.iconColor} />
+                    </View>
+                    <View style={{ flex: 1, gap: SPACING.xs }}>
+                      <TelemetryText
+                        variant="bodyMd"
+                        color={COLORS.onSurface}
+                        style={{ fontWeight: "600" }}
+                        numberOfLines={1}
+                      >
+                        {titleText}
+                      </TelemetryText>
+                      <TelemetryText variant="bodySm" color={COLORS.textSecondary} tabular>
+                        {run.distanceKm.toFixed(2)} km · {run.paceLabel}
+                      </TelemetryText>
+                    </View>
+                  </View>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: SPACING.xs }}>
+                    {isGuest ? (
+                      <MaterialIcons name="lock" size={14} color={COLORS.textSecondary} />
+                    ) : null}
+                    <Badge variant={accent.badgeVariant} label={accent.badgeLabel} />
+                  </View>
+                </Card>
+              );
+            })}
+          </View>
+        )}
+      </View>
+    </ScreenContainer>
   );
 }
