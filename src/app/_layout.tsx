@@ -17,7 +17,7 @@ import {
   PlusJakartaSans_600SemiBold,
   PlusJakartaSans_700Bold,
 } from "@expo-google-fonts/plus-jakarta-sans";
-import { AuthGateSheet, StartActivitySheet } from "@/components";
+import { AuthGateSheet, StartActivitySheet, UpgradeNudgeSheet } from "@/components";
 import { COLORS } from "@/theme/tokens";
 
 SplashScreen.preventAutoHideAsync();
@@ -78,6 +78,7 @@ export default function RootLayout() {
           </Stack>
           <StartActivitySheet />
           <AuthGateSheet />
+          <UpgradeNudgeSheet />
         </BottomSheetModalProvider>
       </ThemeProvider>
     </GestureHandlerRootView>
