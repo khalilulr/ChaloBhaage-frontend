@@ -64,6 +64,7 @@ export default function LiveRunScreen() {
   const holdIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const recoveredOnceRef = useRef(false);
   const finalizedRef = useRef(false);
+  const keepAwakeActiveRef = useRef(false);
 
   useEffect(() => {
     runStateRef.current = runState;
@@ -155,7 +156,10 @@ export default function LiveRunScreen() {
       active = false;
       setBackgroundPointHandler(null);
       void expoRunRecorder.stopRecording();
-      deactivateKeepAwake(KEEP_AWAKE_TAG);
+      if (keepAwakeActiveRef.current) {
+        keepAwakeActiveRef.current = false;
+        void deactivateKeepAwake(KEEP_AWAKE_TAG).catch(() => {});
+      }
     };
   }, []);
 
@@ -190,9 +194,13 @@ export default function LiveRunScreen() {
   // Keep screen awake during active recording
   useEffect(() => {
     if (runState === "running") {
-      void activateKeepAwakeAsync(KEEP_AWAKE_TAG);
-    } else {
-      deactivateKeepAwake(KEEP_AWAKE_TAG);
+      keepAwakeActiveRef.current = true;
+      void activateKeepAwakeAsync(KEEP_AWAKE_TAG).catch(() => {
+        keepAwakeActiveRef.current = false;
+      });
+    } else if (keepAwakeActiveRef.current) {
+      keepAwakeActiveRef.current = false;
+      void deactivateKeepAwake(KEEP_AWAKE_TAG).catch(() => {});
     }
   }, [runState]);
 

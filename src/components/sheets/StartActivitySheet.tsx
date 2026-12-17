@@ -134,7 +134,8 @@ export function StartActivitySheet() {
           accessibilityState={{ selected: selectedType === "run" }}
           onPress={() => handleSelectType("run")}
           style={{
-            padding: SPACING.gap,
+            paddingVertical: SPACING.sm,
+            paddingHorizontal: SPACING.gap,
             borderRadius: RADII.lg,
             backgroundColor: COLORS.surface,
             borderWidth: selectedType === "run" ? 2 : 1,
@@ -142,7 +143,7 @@ export function StartActivitySheet() {
             flexDirection: "row",
             alignItems: "center",
             gap: SPACING.gap,
-            minHeight: 68,
+            minHeight: 60,
           }}
         >
           <View
@@ -173,7 +174,8 @@ export function StartActivitySheet() {
           accessibilityState={{ selected: selectedType === "walk" }}
           onPress={() => handleSelectType("walk")}
           style={{
-            padding: SPACING.gap,
+            paddingVertical: SPACING.sm,
+            paddingHorizontal: SPACING.gap,
             borderRadius: RADII.lg,
             backgroundColor: COLORS.surface,
             borderWidth: selectedType === "walk" ? 2 : 1,
@@ -182,7 +184,7 @@ export function StartActivitySheet() {
             alignItems: "center",
             justifyContent: "space-between",
             gap: SPACING.gap,
-            minHeight: 68,
+            minHeight: 60,
           }}
         >
           <View style={{ flexDirection: "row", alignItems: "center", gap: SPACING.gap, flex: 1 }}>
@@ -216,7 +218,8 @@ export function StartActivitySheet() {
           accessibilityState={{ selected: selectedType === "treadmill" }}
           onPress={() => handleSelectType("treadmill")}
           style={{
-            padding: SPACING.gap,
+            paddingVertical: SPACING.sm,
+            paddingHorizontal: SPACING.gap,
             borderRadius: RADII.lg,
             backgroundColor: COLORS.surface,
             borderWidth: selectedType === "treadmill" ? 2 : 1,
@@ -225,7 +228,7 @@ export function StartActivitySheet() {
             alignItems: "center",
             justifyContent: "space-between",
             gap: SPACING.gap,
-            minHeight: 68,
+            minHeight: 60,
           }}
         >
           <View style={{ flexDirection: "row", alignItems: "center", gap: SPACING.gap, flex: 1 }}>
@@ -258,7 +261,8 @@ export function StartActivitySheet() {
           accessibilityRole="button"
           onPress={handleLiveRacePress}
           style={{
-            padding: SPACING.gap,
+            paddingVertical: SPACING.sm,
+            paddingHorizontal: SPACING.gap,
             borderRadius: RADII.lg,
             backgroundColor: COLORS.surface,
             borderWidth: 1,
@@ -267,7 +271,7 @@ export function StartActivitySheet() {
             alignItems: "center",
             justifyContent: "space-between",
             gap: SPACING.gap,
-            minHeight: 68,
+            minHeight: 60,
           }}
         >
           <View style={{ flexDirection: "row", alignItems: "center", gap: SPACING.gap, flex: 1 }}>
@@ -319,7 +323,7 @@ export function StartActivitySheet() {
             variant="bodySm"
             color={isGuest ? COLORS.textSecondary : COLORS.primary}
             tabular
-            style={{ fontWeight: "600" }}
+            style={{ fontWeight: "600", flex: 1 }}
           >
             {isGuest
               ? "Guest run: saved locally until you create an account"
@@ -382,7 +386,7 @@ export function StartActivitySheet() {
         fullWidth
         label={activeConfig.ctaLabel}
         onPress={handleStartCta}
-        style={{ minHeight: 52 }}
+        style={{ minHeight: 48 }}
       />
     </AppBottomSheet>
   );

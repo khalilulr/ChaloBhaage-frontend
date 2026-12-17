@@ -1,11 +1,12 @@
 import React, { useCallback } from "react";
-import { View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
 import {
   BottomSheetBackdrop,
   BottomSheetModal,
-  BottomSheetView,
+  BottomSheetScrollView,
   type BottomSheetBackdropProps,
 } from "@gorhom/bottom-sheet";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { MaterialIcons } from "@expo/vector-icons";
 import { COLORS, RADII, SPACING } from "@/theme/tokens";
 import { Button } from "../ui/Button";
@@ -28,6 +29,8 @@ export function AppBottomSheet({
   onDismiss,
   children,
 }: AppBottomSheetProps) {
+  const { height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const renderBackdrop = useCallback(
     (props: BottomSheetBackdropProps) => (
       <BottomSheetBackdrop {...props} appearsOnIndex={0} disappearsOnIndex={-1} opacity={0.8} />
@@ -40,6 +43,7 @@ export function AppBottomSheet({
       ref={sheetRef}
       snapPoints={snapPoints}
       enableDynamicSizing={enableDynamicSizing}
+      maxDynamicContentSize={Math.round(height * 0.88)}
       enablePanDownToClose
       onDismiss={onDismiss}
       backdropComponent={renderBackdrop}
@@ -56,12 +60,13 @@ export function AppBottomSheet({
         height: 4,
       }}
     >
-      <BottomSheetView
-        style={{
+      <BottomSheetScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{
           paddingHorizontal: SPACING.lg,
-          paddingTop: SPACING.sm,
-          paddingBottom: SPACING.xl,
-          gap: SPACING.md,
+          paddingTop: SPACING.xs,
+          paddingBottom: Math.max(SPACING.md, insets.bottom + SPACING.sm),
+          gap: SPACING.sm,
         }}
       >
         {title ? (
@@ -86,7 +91,7 @@ export function AppBottomSheet({
         ) : null}
 
         {children}
-      </BottomSheetView>
+      </BottomSheetScrollView>
     </BottomSheetModal>
   );
 }

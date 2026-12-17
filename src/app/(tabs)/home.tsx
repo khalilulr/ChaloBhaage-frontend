@@ -444,99 +444,101 @@ export default function HomeDashboardScreen() {
       {/* Hero Competitive Level Card + Level Path Mini Strip */}
       <View style={{ gap: SPACING.sm }}>
         {isGuest ? (
-          <Pressable accessibilityRole="button" onPress={handleOpenLevels}>
-            <Card variant="surface" padding={SPACING.md} style={{ gap: SPACING.gap }}>
-              <View
-                style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: SPACING.sm,
-                }}
-              >
-                <View style={{ flex: 1, gap: SPACING.xs }}>
-                  <TelemetryText variant="labelSm" color={COLORS.textSecondary} uppercase>
-                    LEVELS LOCKED
-                  </TelemetryText>
-                  <TelemetryText variant="headlineLg" color={COLORS.onSurface}>
-                    Unlock 14 competitive levels
-                  </TelemetryText>
-                </View>
-                <ProgressRing
-                  progressPct={0}
-                  size={64}
-                  strokeWidth={5}
-                  color={COLORS.textMuted}
-                  trackColor={COLORS.elevated}
-                  label="—"
-                />
+          <Card variant="surface" padding={SPACING.md} style={{ gap: SPACING.gap }}>
+            <Pressable
+              accessibilityRole="button"
+              onPress={handleOpenLevels}
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: SPACING.sm,
+              }}
+            >
+              <View style={{ flex: 1, gap: SPACING.xs }}>
+                <TelemetryText variant="labelSm" color={COLORS.textSecondary} uppercase>
+                  LEVELS LOCKED
+                </TelemetryText>
+                <TelemetryText variant="headlineLg" color={COLORS.onSurface}>
+                  Unlock 14 competitive levels
+                </TelemetryText>
               </View>
+              <ProgressRing
+                progressPct={0}
+                size={64}
+                strokeWidth={5}
+                color={COLORS.textMuted}
+                trackColor={COLORS.elevated}
+                label="—"
+              />
+            </Pressable>
 
-              <View
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: SPACING.sm,
+              }}
+            >
+              <Button
+                variant="secondary"
+                label="Start Level Run"
+                leftIcon={<MaterialIcons name="lock" size={18} color={COLORS.textSecondary} />}
+                onPress={handleStartLevelRun}
+                style={{ minHeight: 44 }}
+              />
+              <Pressable
+                accessibilityRole="button"
+                onPress={handleOpenLevels}
                 style={{
+                  minHeight: 44,
                   flexDirection: "row",
                   alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: SPACING.sm,
+                  gap: SPACING.xs,
                 }}
               >
-                <Button
-                  variant="secondary"
-                  label="Start Level Run"
-                  leftIcon={<MaterialIcons name="lock" size={18} color={COLORS.textSecondary} />}
-                  onPress={handleStartLevelRun}
-                  style={{ minHeight: 44 }}
-                />
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={handleOpenLevels}
-                  style={{
-                    minHeight: 44,
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: SPACING.xs,
-                  }}
+                <MaterialIcons name="lock" size={14} color={COLORS.textSecondary} />
+                <TelemetryText
+                  variant="bodySm"
+                  color={COLORS.textSecondary}
+                  style={{ fontWeight: "600" }}
                 >
-                  <MaterialIcons name="lock" size={14} color={COLORS.textSecondary} />
-                  <TelemetryText
-                    variant="bodySm"
-                    color={COLORS.textSecondary}
-                    style={{ fontWeight: "600" }}
-                  >
-                    Open Levels
-                  </TelemetryText>
-                  <MaterialIcons name="chevron-right" size={18} color={COLORS.textSecondary} />
-                </Pressable>
-              </View>
+                  Open Levels
+                </TelemetryText>
+                <MaterialIcons name="chevron-right" size={18} color={COLORS.textSecondary} />
+              </Pressable>
+            </View>
 
+            <Pressable
+              accessibilityRole="button"
+              onPress={handleOpenLevels}
+              style={{
+                paddingTop: SPACING.xs,
+                borderTopWidth: 1,
+                borderTopColor: COLORS.borderSubtle,
+                flexDirection: "row",
+                alignItems: "center",
+              }}
+            >
               <View
                 style={{
-                  paddingTop: SPACING.xs,
-                  borderTopWidth: 1,
-                  borderTopColor: COLORS.borderSubtle,
                   flexDirection: "row",
                   alignItems: "center",
+                  gap: SPACING.xs,
+                  paddingHorizontal: SPACING.sm,
+                  paddingVertical: SPACING.xs,
+                  borderRadius: RADII.full,
+                  backgroundColor: COLORS.elevated,
                 }}
               >
-                <View
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: SPACING.xs,
-                    paddingHorizontal: SPACING.sm,
-                    paddingVertical: SPACING.xs,
-                    borderRadius: RADII.full,
-                    backgroundColor: COLORS.elevated,
-                  }}
-                >
-                  <MaterialIcons name="lock" size={15} color={COLORS.textSecondary} />
-                  <TelemetryText variant="labelSm" color={COLORS.textSecondary}>
-                    — Elo · Create account to rank
-                  </TelemetryText>
-                </View>
+                <MaterialIcons name="lock" size={15} color={COLORS.textSecondary} />
+                <TelemetryText variant="labelSm" color={COLORS.textSecondary}>
+                  — Elo · Create account to rank
+                </TelemetryText>
               </View>
-            </Card>
-          </Pressable>
+            </Pressable>
+          </Card>
         ) : (
           <Card variant="surface" padding={SPACING.md} style={{ gap: SPACING.gap }}>
             <View
