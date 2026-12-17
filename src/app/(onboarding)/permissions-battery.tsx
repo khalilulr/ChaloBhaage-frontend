@@ -3,6 +3,7 @@ import { Linking, Pressable, View } from "react-native";
 import { useRouter } from "expo-router";
 import { MaterialIcons } from "@expo/vector-icons";
 import { Button, Card, ScreenContainer, TelemetryText } from "@/components";
+import { resolvePostAuthHref } from "@/navigation/authRedirect";
 import { ROUTES } from "@/navigation/routes";
 import { useAppStore } from "@/stores/useAppStore";
 import { COLORS, RADII, SPACING } from "@/theme/tokens";
@@ -74,7 +75,7 @@ export default function PermissionsBatteryScreen() {
     if (hasGuestData) {
       router.replace(ROUTES.mergeGuestData);
     } else {
-      router.replace(ROUTES.homeDashboard);
+      router.replace(resolvePostAuthHref());
     }
   };
 

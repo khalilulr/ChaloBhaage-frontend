@@ -24,8 +24,12 @@ export type { ScreenContainerProps } from "./layout/ScreenContainer";
 export { ScreenHeader } from "./layout/ScreenHeader";
 export type { ScreenHeaderProps } from "./layout/ScreenHeader";
 
+export { AuthGateSheet } from "./AuthGateSheet";
+
 export { AppBottomSheet } from "./sheets/AppBottomSheet";
 export type { AppBottomSheetProps } from "./sheets/AppBottomSheet";
+
+export { StartActivitySheet } from "./sheets/StartActivitySheet";
 
 export { InfoBottomSheet } from "./sheets/InfoBottomSheet";
 export type { InfoBottomSheetProps } from "./sheets/InfoBottomSheet";

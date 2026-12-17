@@ -17,6 +17,7 @@ import {
   PlusJakartaSans_600SemiBold,
   PlusJakartaSans_700Bold,
 } from "@expo-google-fonts/plus-jakarta-sans";
+import { AuthGateSheet, StartActivitySheet } from "@/components";
 import { COLORS } from "@/theme/tokens";
 
 SplashScreen.preventAutoHideAsync();
@@ -75,6 +76,8 @@ export default function RootLayout() {
             <Stack.Screen name="(modals)" options={{ presentation: "modal" }} />
             <Stack.Screen name="(showcase)" />
           </Stack>
+          <StartActivitySheet />
+          <AuthGateSheet />
         </BottomSheetModalProvider>
       </ThemeProvider>
     </GestureHandlerRootView>
