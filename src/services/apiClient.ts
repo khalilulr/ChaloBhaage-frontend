@@ -13,6 +13,12 @@ export function resolveApiBaseUrl(): string {
   if (Platform.OS === "android") {
     return "http://10.0.2.2:3000";
   }
+  if (Platform.OS === "web" && typeof window !== "undefined") {
+    const { origin, port } = window.location;
+    if (port === "8081" || port === "19006") {
+      return origin;
+    }
+  }
   return "http://localhost:3000";
 }
 
