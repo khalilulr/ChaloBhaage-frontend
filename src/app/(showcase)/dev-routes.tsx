@@ -1,6 +1,6 @@
 import React, { useRef } from "react";
 import { View } from "react-native";
-import { useRouter } from "expo-router";
+import { useRouter, type Href } from "expo-router";
 import type { BottomSheetModal } from "@gorhom/bottom-sheet";
 import { MaterialIcons } from "@expo/vector-icons";
 import {
@@ -98,7 +98,7 @@ export default function DevRoutesScreen() {
             key={item.key}
             variant="surface"
             padding={SPACING.gap}
-            onPress={() => router.push(item.route)}
+            onPress={() => router.push(item.route as Href)}
             style={{
               flexDirection: "row",
               alignItems: "center",
