@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { Platform } from "react-native";
+import Constants from "expo-constants";
 import * as Google from "expo-auth-session/providers/google";
 import type { AuthSessionResult } from "expo-auth-session";
 
@@ -32,6 +33,15 @@ export function getGoogleOAuthPlatformStatus(): GoogleOAuthPlatformStatus {
       config,
       missingMessage:
         "Missing EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID in .env.local. Add it or sign in with Email below.",
+    };
+  }
+
+  if ((Constants.appOwnership as string | null) === "expo") {
+    return {
+      configured: false,
+      config,
+      missingMessage:
+        "Google Sign-In is blocked inside stock Expo Go (Expo Go uses host.exp.exponent instead of com.chalobhaage.app, causing redirect_uri_mismatch). Sign in with Email below, or build an Android Dev Build (npx expo run:android) to test Google Sign-In.",
     };
   }
 

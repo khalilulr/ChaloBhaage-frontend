@@ -13,7 +13,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     version: "1.0.0",
     orientation: "portrait",
     icon: "./assets/images/icon.png",
-    scheme: "chalobhaage",
+    scheme: ["chalobhaage", "com.chalobhaage.app"],
     userInterfaceStyle: "dark",
     backgroundColor: "#0B0E14",
     ios: {
