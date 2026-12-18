@@ -3,6 +3,7 @@ import type {
   ActivitySummary,
   ActivityType,
   LevelSummary,
+  RoutePoint,
   UserProfile,
 } from "../types/domain";
 
@@ -404,4 +405,252 @@ export function mapHomeDashboardPayload(input: {
     accountStatus: input.me.account_status ?? "active",
     scheduledFor: input.me.scheduled_for ?? null,
   };
+}
+
+export interface ActivitySummaryDto {
+  total_km: number;
+  runs: number;
+  walks: number;
+  best_5k_s: number | null;
+  current_streak_days: number | null;
+}
+
+export interface ActivitySplitDto {
+  km: number;
+  seconds: number;
+}
+
+export interface ActivityDetailNormalDto {
+  id: string;
+  type: ActivityType;
+  status: Exclude<BackendActivityStatus, "needs_review">;
+  started_at: string;
+  distance_m: number | null;
+  duration_s: number;
+  avg_pace_s_per_km: number | null;
+  best_km_s: number | null;
+  splits: ActivitySplitDto[];
+  coins_awarded: number | null;
+  level_result: { cleared: number; new_level: number } | null;
+  route_url: string | null;
+}
+
+export interface ActivityDetailNeedsReviewDto {
+  id: string;
+  type: ActivityType;
+  status: "needs_review";
+  started_at: string;
+  distance_m: number | null;
+  duration_s: number;
+  appeal_available: boolean;
+  coins_held: boolean;
+}
+
+export type BackendActivityDetailDto = ActivityDetailNormalDto | ActivityDetailNeedsReviewDto;
+
+export interface AppealCreateResponseDto {
+  appeal_id: string;
+  activity_id: string;
+  status: string;
+  created_at: string;
+}
+
+export interface AppealTimelineEntryDto {
+  status: string;
+  at: string;
+  note?: string | null;
+}
+
+export interface AppealDetailDto {
+  id: string;
+  activity_id: string;
+  status: string;
+  created_at: string;
+  decided_at: string | null;
+  timeline: AppealTimelineEntryDto[];
+}
+
+export interface ActivityHistoryPage {
+  items: ActivitySummary[];
+  polylinesById: Record<string, string>;
+  nextCursor: string | null;
+  hasMore: boolean;
+}
+
+export interface ActivityDetailViewModel {
+  activity: ActivitySummary;
+  bestKmPaceLabel: string;
+  levelResult: { cleared: number; new_level: number } | null;
+  appealAvailable: boolean;
+  coinsHeld: boolean;
+  routeUrl: string | null;
+}
+
+export function decodeEncodedPolyline(encoded: string | null | undefined): RoutePoint[] {
+  if (!encoded || !encoded.trim()) return [];
+  const points: RoutePoint[] = [];
+  let index = 0;
+  let lat = 0;
+  let lng = 0;
+
+  try {
+    while (index < encoded.length) {
+      let shift = 0;
+      let result = 0;
+      let byte: number;
+      do {
+        if (index >= encoded.length) return points;
+        byte = encoded.charCodeAt(index++) - 63;
+        result |= (byte & 0x1f) << shift;
+        shift += 5;
+      } while (byte >= 0x20);
+      const dLat = (result & 1) !== 0 ? ~(result >> 1) : result >> 1;
+      lat += dLat;
+
+      shift = 0;
+      result = 0;
+      do {
+        if (index >= encoded.length) return points;
+        byte = encoded.charCodeAt(index++) - 63;
+        result |= (byte & 0x1f) << shift;
+        shift += 5;
+      } while (byte >= 0x20);
+      const dLng = (result & 1) !== 0 ? ~(result >> 1) : result >> 1;
+      lng += dLng;
+
+      points.push({
+        latitude: lat / 1e5,
+        longitude: lng / 1e5,
+        timestampMs: points.length * 1000,
+      });
+    }
+  } catch {
+    return [];
+  }
+
+  return points;
+}
+
+export function mapActivityListPage(dto: ActivityListResponseDto): ActivityHistoryPage {
+  const polylinesById: Record<string, string> = {};
+  const items = (dto.items ?? []).map((item) => {
+    const mapped = mapBackendActivity(item);
+    if (item.route_polyline) {
+      polylinesById[item.id] = item.route_polyline;
+      mapped.routePoints = decodeEncodedPolyline(item.route_polyline);
+    }
+    return mapped;
+  });
+
+  return {
+    items,
+    polylinesById,
+    nextCursor: dto.next_cursor ?? null,
+    hasMore: Boolean(dto.has_more),
+  };
+}
+
+export function mapActivityDetailToViewModel(
+  dto: BackendActivityDetailDto,
+  polylineOverride?: string | null
+): ActivityDetailViewModel {
+  const distanceKm =
+    typeof dto.distance_m === "number" && Number.isFinite(dto.distance_m)
+      ? dto.distance_m / 1000
+      : 0;
+  const durationSec = Math.max(0, Math.round(dto.duration_s ?? 0));
+  const durationMin = durationSec > 0 ? Math.max(1, Math.round(durationSec / 60)) : 0;
+  const { month, dateLabel, isThisWeek } = formatStartedAtLabels(dto.started_at);
+  const routePoints = polylineOverride ? decodeEncodedPolyline(polylineOverride) : [];
+
+  if (dto.status === "needs_review") {
+    const derivedPace =
+      distanceKm > 0.05 && durationSec > 0 ? Math.round(durationSec / distanceKm) : null;
+    const paceLabel = derivedPace ? `${formatBestPace(derivedPace)} /km` : "--:-- /km";
+
+    return {
+      activity: {
+        id: dto.id,
+        month,
+        type: dto.type,
+        title: deriveActivityTitle(dto.type, dto.started_at),
+        dateLabel,
+        distanceKm,
+        durationMin,
+        durationSec,
+        paceLabel,
+        status: "Review",
+        coinsLabel: dto.coins_held ? "Held" : "+0",
+        isThisWeek,
+        source: "account",
+        synced: true,
+        startedAt: dto.started_at,
+        routePoints,
+      },
+      bestKmPaceLabel: "--:--",
+      levelResult: null,
+      appealAvailable: Boolean(dto.appeal_available),
+      coinsHeld: Boolean(dto.coins_held),
+      routeUrl: null,
+    };
+  }
+
+  const paceSec =
+    typeof dto.avg_pace_s_per_km === "number" && dto.avg_pace_s_per_km > 0
+      ? dto.avg_pace_s_per_km
+      : distanceKm > 0.05 && durationSec > 0
+        ? Math.round(durationSec / distanceKm)
+        : null;
+  const paceLabel = paceSec !== null ? `${formatBestPace(paceSec)} /km` : "--:-- /km";
+  const status = mapActivityStatus(dto.status);
+  const coinsAwarded = typeof dto.coins_awarded === "number" ? dto.coins_awarded : null;
+  const coinsLabel =
+    coinsAwarded !== null
+      ? `+${coinsAwarded}`
+      : dto.status === "pending"
+        ? "Pending"
+        : dto.status === "rejected"
+          ? "0"
+          : "+0";
+
+  const splitsSec = Array.isArray(dto.splits)
+    ? [...dto.splits].sort((a, b) => a.km - b.km).map((s) => s.seconds)
+    : [];
+
+  return {
+    activity: {
+      id: dto.id,
+      month,
+      type: dto.type,
+      title: deriveActivityTitle(dto.type, dto.started_at),
+      dateLabel,
+      distanceKm,
+      durationMin,
+      durationSec,
+      paceLabel,
+      status,
+      coinsLabel,
+      isThisWeek,
+      source: "account",
+      synced: true,
+      startedAt: dto.started_at,
+      routePoints,
+      coinsEarned: coinsAwarded ?? undefined,
+      splitsSec,
+    },
+    bestKmPaceLabel: formatBestPace(dto.best_km_s),
+    levelResult: dto.level_result ?? null,
+    appealAvailable: false,
+    coinsHeld: false,
+    routeUrl: dto.route_url ?? null,
+  };
+}
+
+export function getStartOfCurrentWeekIso(now = new Date()): string {
+  const copy = new Date(now.getTime());
+  const day = copy.getDay();
+  const diffToMonday = day === 0 ? 6 : day - 1;
+  copy.setDate(copy.getDate() - diffToMonday);
+  copy.setHours(0, 0, 0, 0);
+  return copy.toISOString();
 }

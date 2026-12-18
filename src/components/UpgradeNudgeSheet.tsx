@@ -16,7 +16,7 @@ import { TelemetryText } from "./ui/TelemetryText";
  */
 export function UpgradeNudgeSheet() {
   const router = useRouter();
-  const segments = useSegments();
+  const segments = useSegments() as string[];
   const sheetRef = useRef<BottomSheetModal>(null);
   const wasPresentedRef = useRef(false);
   const actingRef = useRef(false);

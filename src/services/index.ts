@@ -15,6 +15,28 @@ export type {
 export { homeService } from "./home";
 export type { HomeDashboardPayload, HomeDashboardService, HomeLevelNode } from "./home";
 
+export { activitiesService } from "./activities";
+export type { ListActivitiesParams } from "./activities";
+
+export {
+  decodeEncodedPolyline,
+  getStartOfCurrentWeekIso,
+  mapActivityDetailToViewModel,
+  mapActivityListPage,
+} from "./homeMapper";
+export type {
+  ActivityDetailNeedsReviewDto,
+  ActivityDetailNormalDto,
+  ActivityDetailViewModel,
+  ActivityHistoryPage,
+  ActivitySplitDto,
+  ActivitySummaryDto,
+  AppealCreateResponseDto,
+  AppealDetailDto,
+  AppealTimelineEntryDto,
+  BackendActivityDetailDto,
+} from "./homeMapper";
+
 export { createMockLevelsService, levelsService } from "./levels";
 export type { LevelsService } from "./levels";
 

@@ -145,7 +145,7 @@ function ChaloBhaageTabBar({ state }: TabBarRenderProps) {
 
 export default function TabsLayout() {
   const router = useRouter();
-  const segments = useSegments();
+  const segments = useSegments() as string[];
   const hasHydrated = useAppStore((s) => s.hasHydrated);
   const isAuthenticated = useAppStore((s) => s.isAuthenticated);
   const isGuestMode = useAppStore((s) => s.isGuestMode);

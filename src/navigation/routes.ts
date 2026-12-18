@@ -85,7 +85,9 @@ export interface RouteParamMap {
     type?: ActivityType;
     from?: "history" | "finish";
     status?: "verified" | "review" | "verifying" | "rejected";
+    polyline?: string;
   };
+  [ROUTES.appealStatus]: { id?: string; activityId?: string };
   [ROUTES.liveRunTracking]: { resume?: string; levelId?: string; levelOrder?: string };
   [ROUTES.celebrationLevelCleared]: {
     clearedOrder?: string;

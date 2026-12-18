@@ -56,7 +56,7 @@ function getActivityAccent(run: ActivitySummary) {
 
 export default function HomeDashboardScreen() {
   const router = useRouter();
-  const segments = useSegments();
+  const segments = useSegments() as string[];
   const isFocused = segments[0] === "(tabs)" && (segments[1] === "home" || !segments[1]);
   const { isAuthenticated, isGuest, guard } = useRequireAuth();
 

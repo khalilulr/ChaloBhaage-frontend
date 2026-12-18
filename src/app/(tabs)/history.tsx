@@ -1,11 +1,21 @@
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import { Pressable, RefreshControl, View } from "react-native";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { MaterialIcons } from "@expo/vector-icons";
-import { Badge, Button, Card, EmptyState, ScreenContainer, TelemetryText } from "@/components";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import {
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  ScreenContainer,
+  Skeleton,
+  TelemetryText,
+} from "@/components";
 import { useRequireAuth } from "@/hooks/useRequireAuth";
-import { MOCK_ACTIVITIES, MOCK_PENDING_UPLOADS_COUNT } from "@/mocks";
 import { buildHref, ROUTES } from "@/navigation/routes";
+import { activitiesService } from "@/services/activities";
+import { getStartOfCurrentWeekIso } from "@/services/homeMapper";
 import { useAppStore } from "@/stores/useAppStore";
 import { COLORS, RADII, SPACING } from "@/theme/tokens";
 import type { ActivitySummary, ActivityType } from "@/types/domain";
@@ -21,30 +31,95 @@ function getBadgeStyle(status: ActivitySummary["status"]) {
 
 export default function HistoryScreen() {
   const router = useRouter();
-  const { isGuest, guard } = useRequireAuth();
+  const { isGuest, isAuthenticated, guard } = useRequireAuth();
 
   const guestData = useAppStore((s) => s.guestData);
-  const mergedActivities = useAppStore((s) => s.mergedActivities);
   const openStartSheet = useAppStore((s) => s.openStartSheet);
 
   const [filter, setFilter] = useState<FilterOption>("all");
-  const [refreshing, setRefreshing] = useState(false);
+  const isSignedIn = isAuthenticated && !isGuest;
+  const weekStartIso = useMemo(() => getStartOfCurrentWeekIso(), []);
 
-  const allActivities = useMemo(() => {
-    if (isGuest) {
-      return guestData.runs;
+  const activitiesQuery = useInfiniteQuery({
+    queryKey: ["activities", "list", filter],
+    enabled: isSignedIn,
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) =>
+      activitiesService.listActivities({
+        type: filter === "all" ? undefined : filter,
+        limit: 20,
+        cursor: pageParam,
+      }),
+    getNextPageParam: (lastPage) =>
+      lastPage.hasMore && lastPage.nextCursor ? lastPage.nextCursor : undefined,
+  });
+
+  const summaryQuery = useQuery({
+    queryKey: ["activities", "summary", weekStartIso],
+    enabled: isSignedIn,
+    queryFn: () => activitiesService.getSummary(weekStartIso),
+  });
+
+  const pendingQuery = useQuery({
+    queryKey: ["activities", "pendingCount"],
+    enabled: isSignedIn,
+    queryFn: () => activitiesService.getPendingCount(),
+  });
+
+  const refetchAll = useCallback(() => {
+    if (!isSignedIn) return;
+    void activitiesQuery.refetch();
+    void summaryQuery.refetch();
+    void pendingQuery.refetch();
+  }, [activitiesQuery, isSignedIn, pendingQuery, summaryQuery]);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (isSignedIn) {
+        refetchAll();
+      }
+    }, [isSignedIn, refetchAll])
+  );
+
+  const { backendActivities, polylinesById } = useMemo(() => {
+    const pages = activitiesQuery.data?.pages ?? [];
+    const seen = new Set<string>();
+    const items: ActivitySummary[] = [];
+    const polylines: Record<string, string> = {};
+    for (const page of pages) {
+      Object.assign(polylines, page.polylinesById);
+      for (const item of page.items) {
+        if (!seen.has(item.id)) {
+          seen.add(item.id);
+          items.push(item);
+        }
+      }
     }
-    const seen = new Set(mergedActivities.map((r) => r.id));
-    const uniqueMock = MOCK_ACTIVITIES.filter((m) => !seen.has(m.id));
-    return [...mergedActivities, ...uniqueMock];
-  }, [guestData.runs, isGuest, mergedActivities]);
+    return { backendActivities: items, polylinesById: polylines };
+  }, [activitiesQuery.data]);
 
   const filtered = useMemo(() => {
-    if (filter === "all") return allActivities;
-    return allActivities.filter((a) => a.type === filter);
-  }, [allActivities, filter]);
+    if (isGuest) {
+      return filter === "all" ? guestData.runs : guestData.runs.filter((a) => a.type === filter);
+    }
+    return backendActivities;
+  }, [backendActivities, filter, guestData.runs, isGuest]);
 
   const weekSummary = useMemo(() => {
+    if (!isGuest && filter === "all" && summaryQuery.data) {
+      const s = summaryQuery.data;
+      const weeklyDurationMin = backendActivities
+        .filter((a) => a.isThisWeek)
+        .reduce((sum, a) => sum + a.durationMin, 0);
+      const hrs = Math.floor(weeklyDurationMin / 60);
+      const mins = weeklyDurationMin % 60;
+      return {
+        kmLabel: `${s.total_km.toFixed(1)} km`,
+        count: s.runs + s.walks,
+        timeLabel: hrs > 0 ? `${hrs}h ${mins}m` : `${mins}m`,
+      };
+    }
+
     const weekly = filtered.filter((a) => a.isThisWeek);
     const totalKm = weekly.reduce((sum, a) => sum + a.distanceKm, 0);
     const totalMin = weekly.reduce((sum, a) => sum + a.durationMin, 0);
@@ -55,21 +130,20 @@ export default function HistoryScreen() {
       count: weekly.length,
       timeLabel: hrs > 0 ? `${hrs}h ${mins}m` : `${mins}m`,
     };
-  }, [filtered]);
+  }, [backendActivities, filter, filtered, isGuest, summaryQuery.data]);
 
   const groups = useMemo(() => {
     const map = new Map<string, ActivitySummary[]>();
     for (const item of filtered) {
-      const existing = map.get(item.month);
+      const key = item.month || "RECENT";
+      const existing = map.get(key);
       if (existing) existing.push(item);
-      else map.set(item.month, [item]);
+      else map.set(key, [item]);
     }
     return Array.from(map.entries());
   }, [filtered]);
 
-  const handleSelectFilter = (next: FilterOption) => {
-    setFilter(next);
-  };
+  const pendingCount = isSignedIn ? (pendingQuery.data ?? 0) : 0;
 
   const handleOpenActivity = (item: ActivitySummary) => {
     const statusParam = item.status.toLowerCase() as
@@ -80,21 +154,19 @@ export default function HistoryScreen() {
         type: item.type,
         from: "history",
         status: statusParam,
+        polyline: polylinesById[item.id],
       })
     );
-  };
-
-  const handleRefresh = () => {
-    setRefreshing(true);
-    setTimeout(() => setRefreshing(false), 450);
   };
 
   return (
     <ScreenContainer
       refreshControl={
         <RefreshControl
-          refreshing={refreshing}
-          onRefresh={handleRefresh}
+          refreshing={
+            isSignedIn && activitiesQuery.isRefetching && !activitiesQuery.isFetchingNextPage
+          }
+          onRefresh={refetchAll}
           tintColor={COLORS.primary}
           colors={[COLORS.primary]}
         />
@@ -118,13 +190,13 @@ export default function HistoryScreen() {
           <Button
             variant="icon"
             accessibilityLabel="Refresh history"
-            onPress={handleRefresh}
+            onPress={refetchAll}
             leftIcon={<MaterialIcons name="refresh" size={20} color={COLORS.textSecondary} />}
           />
         </View>
       </View>
 
-      {/* Guest Device-Only Banner OR Signed-In Pending Uploads Banner */}
+      {/* Guest Device-Only Banner OR Signed-In Pending Verification Banner */}
       {isGuest ? (
         <Card
           variant="elevated"
@@ -151,11 +223,11 @@ export default function HistoryScreen() {
             onPress={() => router.push(ROUTES.signUp)}
           />
         </Card>
-      ) : MOCK_PENDING_UPLOADS_COUNT > 0 ? (
+      ) : pendingCount > 0 ? (
         <Pressable
           accessibilityRole="button"
           onPress={() =>
-            guard("Pending Uploads", () => router.push(ROUTES.pendingUploads), {
+            guard("Pending Verification", () => router.push(ROUTES.pendingUploads), {
               pathname: ROUTES.pendingUploads,
             })
           }
@@ -173,9 +245,9 @@ export default function HistoryScreen() {
           }}
         >
           <View style={{ flexDirection: "row", alignItems: "center", gap: SPACING.sm }}>
-            <MaterialIcons name="cloud-upload" size={20} color={COLORS.warning} />
+            <MaterialIcons name="hourglass-top" size={20} color={COLORS.warning} />
             <TelemetryText variant="bodySm" color={COLORS.textPrimary}>
-              {MOCK_PENDING_UPLOADS_COUNT} activities waiting to upload
+              {pendingCount} {pendingCount === 1 ? "activity" : "activities"} pending verification
             </TelemetryText>
           </View>
           <MaterialIcons name="chevron-right" size={18} color={COLORS.textSecondary} />
@@ -200,9 +272,9 @@ export default function HistoryScreen() {
               key={chip.key}
               accessibilityRole="button"
               accessibilityState={{ selected: active }}
-              onPress={() => handleSelectFilter(chip.key)}
+              onPress={() => setFilter(chip.key)}
               style={{
-                minHeight: 36,
+                minHeight: 44,
                 paddingHorizontal: SPACING.md,
                 paddingVertical: SPACING.xs,
                 borderRadius: RADII.full,
@@ -243,7 +315,7 @@ export default function HistoryScreen() {
             THIS WEEK
           </TelemetryText>
           <TelemetryText variant="displayStat" color={COLORS.primary} tabular>
-            {weekSummary.kmLabel}
+            {isSignedIn && activitiesQuery.isLoading ? "—" : weekSummary.kmLabel}
           </TelemetryText>
         </View>
         <View style={{ flexDirection: "row", alignItems: "center", gap: SPACING.lg }}>
@@ -252,7 +324,7 @@ export default function HistoryScreen() {
               ACTIVITIES
             </TelemetryText>
             <TelemetryText variant="headlineMd" color={COLORS.textPrimary} tabular>
-              {weekSummary.count}
+              {isSignedIn && activitiesQuery.isLoading ? "—" : weekSummary.count}
             </TelemetryText>
           </View>
           <View style={{ alignItems: "flex-end", gap: SPACING.xs }}>
@@ -260,14 +332,41 @@ export default function HistoryScreen() {
               TIME
             </TelemetryText>
             <TelemetryText variant="headlineMd" color={COLORS.electricCyan} tabular>
-              {weekSummary.timeLabel}
+              {isSignedIn && activitiesQuery.isLoading ? "—" : weekSummary.timeLabel}
             </TelemetryText>
           </View>
         </View>
       </Card>
 
-      {/* Activity List or Empty State */}
-      {groups.length === 0 ? (
+      {/* Activity List: Loading, Error, Empty, or Items */}
+      {isSignedIn && activitiesQuery.isLoading ? (
+        <View style={{ gap: SPACING.sm }}>
+          <Skeleton height={80} borderRadius={RADII.lg} />
+          <Skeleton height={80} borderRadius={RADII.lg} />
+          <Skeleton height={80} borderRadius={RADII.lg} />
+        </View>
+      ) : isSignedIn && activitiesQuery.isError ? (
+        <Card
+          variant="surface"
+          padding={SPACING.md}
+          style={{ borderColor: COLORS.error, gap: SPACING.sm }}
+        >
+          <TelemetryText variant="bodyMd" color={COLORS.error} style={{ fontWeight: "600" }}>
+            Could not load activity history
+          </TelemetryText>
+          <TelemetryText variant="bodySm" color={COLORS.textSecondary}>
+            {activitiesQuery.error instanceof Error
+              ? activitiesQuery.error.message
+              : "Unable to reach the server right now."}
+          </TelemetryText>
+          <Button
+            variant="secondary"
+            label="Retry"
+            onPress={refetchAll}
+            style={{ alignSelf: "flex-start" }}
+          />
+        </Card>
+      ) : groups.length === 0 ? (
         <EmptyState
           icon={<MaterialIcons name="directions-run" size={24} color={COLORS.primary} />}
           title="No runs recorded yet"
@@ -360,6 +459,17 @@ export default function HistoryScreen() {
               </View>
             </View>
           ))}
+
+          {isSignedIn && activitiesQuery.hasNextPage ? (
+            <Button
+              variant="secondary"
+              fullWidth
+              loading={activitiesQuery.isFetchingNextPage}
+              disabled={activitiesQuery.isFetchingNextPage}
+              label="Load more activities"
+              onPress={() => void activitiesQuery.fetchNextPage()}
+            />
+          ) : null}
         </View>
       )}
     </ScreenContainer>

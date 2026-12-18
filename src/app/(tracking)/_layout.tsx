@@ -17,7 +17,7 @@ const GATED_TRACKING_SEGMENTS: Record<string, { label: string; route: string }> 
  */
 export default function TrackingLayout() {
   const router = useRouter();
-  const segments = useSegments();
+  const segments = useSegments() as string[];
   const hasHydrated = useAppStore((s) => s.hasHydrated);
   const isAuthenticated = useAppStore((s) => s.isAuthenticated);
   const isGuestMode = useAppStore((s) => s.isGuestMode);
