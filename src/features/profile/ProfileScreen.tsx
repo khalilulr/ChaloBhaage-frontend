@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { BackHandler, RefreshControl, ScrollView, View } from "react-native";
-import { useIsFocused } from "@react-navigation/native";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button, Card, TelemetryText } from "@/components";
 import { ROUTES } from "@/navigation/routes";
@@ -30,14 +29,13 @@ function resolveDatasetParam(raw?: string): ProfileDatasetMode {
 export function ProfileScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const isFocused = useIsFocused();
   const params = useLocalSearchParams<{ dataset?: string; from?: string }>();
   const datasetMode = resolveDatasetParam(params.dataset);
 
   const distanceUnit = useAppStore((s) => s.distanceUnit);
   const scrollToTopTick = useAppStore((s) => s.profileScrollToTopTick);
 
-  const scrollRef = useRef<ScrollView | null>(null);
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
   const lastHandledTickRef = useRef(scrollToTopTick);
   const [selectedBadge, setSelectedBadge] = useState<ProfileBadge | null>(null);
 
@@ -71,20 +69,21 @@ export function ProfileScreen() {
   }, [scrollToTopTick]);
 
   // Deep-link cold-start back behavior: if opened with no history stack, hardware back goes to Home.
-  useEffect(() => {
-    if (!isFocused) return;
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      if (selectedBadge) {
+  useFocusEffect(
+    useCallback(() => {
+      const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+        if (selectedBadge) {
+          return false;
+        }
+        if (!router.canGoBack()) {
+          router.replace(ROUTES.homeDashboard);
+          return true;
+        }
         return false;
-      }
-      if (!router.canGoBack()) {
-        router.replace(ROUTES.homeDashboard);
-        return true;
-      }
-      return false;
-    });
-    return () => sub.remove();
-  }, [isFocused, router, selectedBadge]);
+      });
+      return () => sub.remove();
+    }, [router, selectedBadge])
+  );
 
   const handleOpenSettings = useCallback(() => {
     router.push(ROUTES.settings);
@@ -140,7 +139,7 @@ export function ProfileScreen() {
           paddingTop: insets.top + SPACING.md,
           paddingHorizontal: SPACING.lg,
           paddingBottom: insets.bottom + 104,
-          gap: SPACING.base,
+          gap: SPACING.md,
         }}
         refreshControl={
           <RefreshControl
@@ -148,15 +147,12 @@ export function ProfileScreen() {
             onRefresh={() => {
               void refetch();
             }}
-            tintColor={COLORS.lime}
-            colors={[COLORS.lime]}
+            tintColor={COLORS.primary}
+            colors={[COLORS.primary]}
           />
         }
       >
-        <ProfileHeader
-          isPro={Boolean(profile?.user.isPro)}
-          onPressSettings={handleOpenSettings}
-        />
+        <ProfileHeader isPro={Boolean(profile?.user.isPro)} onPressSettings={handleOpenSettings} />
 
         {isShowingOfflineCache ? (
           <View
@@ -206,7 +202,7 @@ export function ProfileScreen() {
               {error?.message ?? "Please check your connection and try again."}
             </TelemetryText>
             <Button
-              title="Retry"
+              label="Retry"
               variant="primary"
               onPress={() => {
                 void refetch();
