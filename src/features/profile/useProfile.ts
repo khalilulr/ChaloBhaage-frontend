@@ -94,9 +94,7 @@ export function useProfile(datasetMode: ProfileDatasetMode = "live") {
       if (datasetMode === "live" && !isSignedIn) return;
       const state = queryClient.getQueryState(queryKey);
       const isStale =
-        !state ||
-        state.isInvalidated ||
-        Date.now() - state.dataUpdatedAt > PROFILE_STALE_TIME_MS;
+        !state || state.isInvalidated || Date.now() - state.dataUpdatedAt > PROFILE_STALE_TIME_MS;
       if (isStale) {
         void queryClient.invalidateQueries({ queryKey });
       }
@@ -168,62 +166,59 @@ export function useUpdateAreaRanks(datasetMode: ProfileDatasetMode = "live") {
 
   const queryKey = useMemo(() => getProfileQueryKey(datasetMode), [datasetMode]);
 
-  const mutation = useMutation<
-    ProfileAreaRanks,
-    Error,
-    boolean,
-    { previous?: ProfileApiResponse }
-  >({
-    mutationFn: async (enabled: boolean) => {
-      if (enabled && datasetMode === "live") {
-        const perm = await Location.getForegroundPermissionsAsync();
-        let granted = perm.status === Location.PermissionStatus.GRANTED;
-        if (!granted) {
-          const requested = await Location.requestForegroundPermissionsAsync();
-          granted = requested.status === Location.PermissionStatus.GRANTED;
+  const mutation = useMutation<ProfileAreaRanks, Error, boolean, { previous?: ProfileApiResponse }>(
+    {
+      mutationFn: async (enabled: boolean) => {
+        if (enabled && datasetMode === "live") {
+          const perm = await Location.getForegroundPermissionsAsync();
+          let granted = perm.status === Location.PermissionStatus.GRANTED;
+          if (!granted) {
+            const requested = await Location.requestForegroundPermissionsAsync();
+            granted = requested.status === Location.PermissionStatus.GRANTED;
+          }
+          if (!granted) {
+            setLocationDenied(true);
+            throw new Error(
+              "Location permission is needed to estimate your approximate area leaderboard."
+            );
+          }
         }
-        if (!granted) {
-          setLocationDenied(true);
-          throw new Error(
-            "Location permission is needed to estimate your approximate area leaderboard."
+        setLocationDenied(false);
+        return mockService.updateAreaRanks(enabled);
+      },
+      onMutate: async (enabled: boolean) => {
+        setToggleError(null);
+        await queryClient.cancelQueries({ queryKey });
+        const previous = queryClient.getQueryData<ProfileApiResponse>(queryKey);
+        if (previous) {
+          queryClient.setQueryData<ProfileApiResponse>(
+            queryKey,
+            applyAreaRanksToggle(previous, enabled)
           );
         }
-      }
-      setLocationDenied(false);
-      return mockService.updateAreaRanks(enabled);
-    },
-    onMutate: async (enabled: boolean) => {
-      setToggleError(null);
-      await queryClient.cancelQueries({ queryKey });
-      const previous = queryClient.getQueryData<ProfileApiResponse>(queryKey);
-      if (previous) {
-        queryClient.setQueryData<ProfileApiResponse>(
-          queryKey,
-          applyAreaRanksToggle(previous, enabled)
-        );
-      }
-      return { previous };
-    },
-    onError: (err, _enabled, context) => {
-      if (context?.previous) {
-        queryClient.setQueryData<ProfileApiResponse>(queryKey, context.previous);
-      }
-      setToggleError(err.message || "Could not update area rank preference.");
-    },
-    onSuccess: (updatedAreaRanks, enabled) => {
-      if (datasetMode === "live") {
-        setConsents({ ...consents, area: enabled });
-      }
-      const current = queryClient.getQueryData<ProfileApiResponse>(queryKey);
-      if (current) {
-        queryClient.setQueryData<ProfileApiResponse>(
-          queryKey,
-          applyAreaRanksToggle(current, enabled, updatedAreaRanks)
-        );
-      }
-      void queryClient.invalidateQueries({ queryKey });
-    },
-  });
+        return { previous };
+      },
+      onError: (err, _enabled, context) => {
+        if (context?.previous) {
+          queryClient.setQueryData<ProfileApiResponse>(queryKey, context.previous);
+        }
+        setToggleError(err.message || "Could not update area rank preference.");
+      },
+      onSuccess: (updatedAreaRanks, enabled) => {
+        if (datasetMode === "live") {
+          setConsents({ ...consents, area: enabled });
+        }
+        const current = queryClient.getQueryData<ProfileApiResponse>(queryKey);
+        if (current) {
+          queryClient.setQueryData<ProfileApiResponse>(
+            queryKey,
+            applyAreaRanksToggle(current, enabled, updatedAreaRanks)
+          );
+        }
+        void queryClient.invalidateQueries({ queryKey });
+      },
+    }
+  );
 
   const openAppSettings = useCallback(() => {
     void Linking.openSettings();

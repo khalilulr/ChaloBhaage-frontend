@@ -3,11 +3,7 @@ import { Pressable, View } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { TelemetryText } from "@/components";
 import { COLORS, MIN_TOUCH_TARGET, RADII, SPACING } from "@/theme/tokens";
-import {
-  formatLocaleNumber,
-  getBadgeAccentStyle,
-  getBadgeIconName,
-} from "./profileLogic";
+import { formatLocaleNumber, getBadgeAccentStyle, getBadgeIconName } from "./profileLogic";
 import type { ProfileBadge } from "./types";
 
 export interface BadgeTileProps {
@@ -21,7 +17,10 @@ export function BadgeTile({ badge, locked = false, onPress }: BadgeTileProps) {
   const accent = getBadgeAccentStyle(badge.accent);
   const pct =
     badge.progress && badge.progress.target > 0
-      ? Math.min(100, Math.max(0, Math.round((badge.progress.current / badge.progress.target) * 100)))
+      ? Math.min(
+          100,
+          Math.max(0, Math.round((badge.progress.current / badge.progress.target) * 100))
+        )
       : 0;
 
   const progressText = badge.progress

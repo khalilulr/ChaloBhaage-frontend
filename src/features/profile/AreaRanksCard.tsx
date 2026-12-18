@@ -66,14 +66,14 @@ export function AreaRanksCard({
         </TelemetryText>
 
         <View style={{ flexDirection: "row", alignItems: "center", gap: SPACING.sm }}>
-          {isUpdating ? <ActivityIndicator size="small" color={COLORS.lime} /> : null}
+          {isUpdating ? <ActivityIndicator size="small" color={COLORS.primary} /> : null}
           <Switch
             value={enabled}
             onValueChange={onToggle}
             disabled={isUpdating}
             accessibilityLabel="Toggle area ranks"
             trackColor={{ false: COLORS.elevated, true: "rgba(200, 255, 0, 0.35)" }}
-            thumbColor={enabled ? COLORS.lime : COLORS.textSecondary}
+            thumbColor={enabled ? COLORS.primary : COLORS.textSecondary}
           />
         </View>
       </View>
@@ -101,9 +101,8 @@ export function AreaRanksCard({
             Location permission is denied. Allow location access in settings to join area ranks.
           </TelemetryText>
           <Button
-            title="Open settings"
+            label="Open settings"
             variant="secondary"
-            size="sm"
             onPress={onOpenSettings}
             style={{ alignSelf: "flex-start" }}
           />
@@ -148,7 +147,7 @@ export function AreaRanksCard({
             borderRadius: RADII.md,
             borderWidth: 1,
             borderColor: COLORS.borderSubtle,
-            padding: SPACING.base,
+            padding: SPACING.md,
           }}
         >
           <TelemetryText
@@ -181,7 +180,7 @@ export function AreaRanksCard({
       {!enabled ? (
         <View style={{ gap: SPACING.sm }}>
           <Button
-            title="Turn on area ranks"
+            label="Turn on area ranks"
             variant="primary"
             disabled={isUpdating}
             onPress={() => onToggle(true)}
@@ -218,12 +217,12 @@ export function AreaRanksCard({
           style={{
             fontFamily: "PlusJakartaSans_600SemiBold",
             fontSize: 14,
-            color: COLORS.cyan,
+            color: COLORS.electricCyan,
           }}
         >
           See leaderboards
         </TelemetryText>
-        <MaterialIcons name="chevron-right" size={20} color={COLORS.cyan} />
+        <MaterialIcons name="chevron-right" size={20} color={COLORS.electricCyan} />
       </Pressable>
     </Card>
   );

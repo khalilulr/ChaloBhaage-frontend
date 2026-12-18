@@ -204,6 +204,7 @@ export function migrateStoreState(
     pendingUpgradeNudgeRunCount:
       typeof raw.pendingUpgradeNudgeRunCount === "number" ? raw.pendingUpgradeNudgeRunCount : null,
     profileRatingMode: raw.profileRatingMode === "walk" ? "walk" : "run",
-    cachedProfile: raw.cachedProfile && typeof raw.cachedProfile === "object" ? raw.cachedProfile : null,
+    cachedProfile:
+      raw.cachedProfile && typeof raw.cachedProfile === "object" ? raw.cachedProfile : null,
   };
 }

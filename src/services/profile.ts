@@ -52,9 +52,9 @@ export const profileService: ProfileService = {
     ]);
 
     const [badgesRes, activitySummary, levelsDto, walletDto, leaderboardRes] = await Promise.all([
-      apiClient.request<NonNullable<BackendMeProfileBundle["badgesRes"]>>("/v1/me/badges").catch(
-        () => null
-      ),
+      apiClient
+        .request<NonNullable<BackendMeProfileBundle["badgesRes"]>>("/v1/me/badges")
+        .catch(() => null),
       apiClient
         .request<NonNullable<BackendMeProfileBundle["activitySummary"]>>("/v1/activities/summary")
         .catch(() => null),

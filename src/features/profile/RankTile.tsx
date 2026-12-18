@@ -70,11 +70,7 @@ export function RankTile({ item, disabled = false }: RankTileProps) {
               backgroundColor: COLORS.elevated,
             }}
           >
-            <MaterialCommunityIcons
-              name={deltaDisplay.iconName}
-              size={14}
-              color={deltaColor}
-            />
+            <MaterialCommunityIcons name={deltaDisplay.iconName} size={14} color={deltaColor} />
             <TelemetryText
               style={{
                 fontFamily: "PlusJakartaSans_700Bold",

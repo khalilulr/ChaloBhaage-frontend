@@ -3,11 +3,7 @@ import { Image, View } from "react-native";
 import { MaterialIcons } from "@expo/vector-icons";
 import { Card, TelemetryText } from "@/components";
 import { COLORS, RADII, SPACING } from "@/theme/tokens";
-import {
-  formatLocaleNumber,
-  getInitialsFromName,
-  isRatingUnrated,
-} from "./profileLogic";
+import { formatLocaleNumber, getInitialsFromName, isRatingUnrated } from "./profileLogic";
 import { RunWalkToggle } from "./RunWalkToggle";
 import type { ProfileApiResponse, ProfileRatingMode } from "./types";
 
@@ -26,7 +22,7 @@ export function RatingCard({ user, ratings, mode, onChangeMode }: RatingCardProp
   const hasNextTier = activeRating.nextTier !== null;
 
   return (
-    <Card variant="surface" style={{ gap: SPACING.base }}>
+    <Card variant="surface" style={{ gap: SPACING.md }}>
       {/* Athlete Identity Row */}
       <View style={{ flexDirection: "row", alignItems: "center", gap: SPACING.md }}>
         {user.avatarUrl ? (
@@ -38,7 +34,7 @@ export function RatingCard({ user, ratings, mode, onChangeMode }: RatingCardProp
               height: 56,
               borderRadius: RADII.full,
               borderWidth: 2,
-              borderColor: COLORS.lime,
+              borderColor: COLORS.primary,
               backgroundColor: COLORS.elevated,
             }}
           />
@@ -50,7 +46,7 @@ export function RatingCard({ user, ratings, mode, onChangeMode }: RatingCardProp
               height: 56,
               borderRadius: RADII.full,
               borderWidth: 2,
-              borderColor: COLORS.lime,
+              borderColor: COLORS.primary,
               backgroundColor: COLORS.elevated,
               alignItems: "center",
               justifyContent: "center",
@@ -60,7 +56,7 @@ export function RatingCard({ user, ratings, mode, onChangeMode }: RatingCardProp
               style={{
                 fontFamily: "BarlowCondensed_700Bold",
                 fontSize: 22,
-                color: COLORS.lime,
+                color: COLORS.primary,
               }}
             >
               {initials}
@@ -96,7 +92,7 @@ export function RatingCard({ user, ratings, mode, onChangeMode }: RatingCardProp
                 style={{
                   fontFamily: "PlusJakartaSans_700Bold",
                   fontSize: 13,
-                  color: unrated ? COLORS.textSecondary : COLORS.lime,
+                  color: unrated ? COLORS.textSecondary : COLORS.primary,
                 }}
               >
                 {activeRating.tier.name}
@@ -116,7 +112,7 @@ export function RatingCard({ user, ratings, mode, onChangeMode }: RatingCardProp
           borderRadius: RADII.md,
           borderWidth: 1,
           borderColor: COLORS.borderSubtle,
-          padding: SPACING.base,
+          padding: SPACING.md,
           gap: SPACING.md,
         }}
       >
@@ -172,7 +168,7 @@ export function RatingCard({ user, ratings, mode, onChangeMode }: RatingCardProp
               style={{
                 fontFamily: "PlusJakartaSans_600SemiBold",
                 fontSize: 13,
-                color: COLORS.lime,
+                color: COLORS.primary,
                 textAlign: "right",
                 flexShrink: 1,
               }}
@@ -191,12 +187,12 @@ export function RatingCard({ user, ratings, mode, onChangeMode }: RatingCardProp
                 backgroundColor: "rgba(255, 184, 0, 0.14)",
               }}
             >
-              <MaterialIcons name="stars" size={16} color={COLORS.gold} />
+              <MaterialIcons name="stars" size={16} color={COLORS.royalGold} />
               <TelemetryText
                 style={{
                   fontFamily: "PlusJakartaSans_700Bold",
                   fontSize: 13,
-                  color: COLORS.gold,
+                  color: COLORS.royalGold,
                 }}
               >
                 Top tier reached
@@ -233,7 +229,7 @@ export function RatingCard({ user, ratings, mode, onChangeMode }: RatingCardProp
                   width: `${progressPct}%`,
                   height: "100%",
                   borderRadius: RADII.full,
-                  backgroundColor: hasNextTier ? COLORS.lime : COLORS.gold,
+                  backgroundColor: hasNextTier ? COLORS.primary : COLORS.royalGold,
                 }}
               />
             </View>

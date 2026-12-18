@@ -3,14 +3,7 @@ import { View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { MaterialIcons } from "@expo/vector-icons";
 import { useQueryClient } from "@tanstack/react-query";
-import {
-  Badge,
-  Button,
-  Card,
-  ScreenContainer,
-  ScreenHeader,
-  TelemetryText,
-} from "@/components";
+import { Badge, Button, Card, ScreenContainer, ScreenHeader, TelemetryText } from "@/components";
 import { ROUTES } from "@/navigation/routes";
 import { useAppStore } from "@/stores/useAppStore";
 import { COLORS, SPACING } from "@/theme/tokens";
@@ -47,10 +40,12 @@ export default function PremiumPaywallScreen() {
         onBackPress={handleClose}
       />
 
-      <Card variant="surface" style={{ gap: SPACING.md, borderColor: COLORS.gold }}>
-        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+      <Card variant="surface" style={{ gap: SPACING.md, borderColor: COLORS.royalGold }}>
+        <View
+          style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}
+        >
           <Badge label={isPro ? "ACTIVE PRO" : "PRO PLAN"} variant="pro" />
-          <MaterialIcons name="workspace-premium" size={26} color={COLORS.gold} />
+          <MaterialIcons name="workspace-premium" size={26} color={COLORS.royalGold} />
         </View>
 
         <TelemetryText
@@ -78,11 +73,11 @@ export default function PremiumPaywallScreen() {
 
       <View style={{ gap: SPACING.sm }}>
         <Button
-          title={isPro ? "Switch to Free Plan (Dev)" : "Activate Pro (Dev)"}
+          label={isPro ? "Switch to Free Plan (Dev)" : "Activate Pro (Dev)"}
           variant={isPro ? "secondary" : "primary"}
           onPress={handleToggleSubscription}
         />
-        <Button title="Done" variant="ghost" onPress={handleClose} />
+        <Button label="Done" variant="ghost" onPress={handleClose} />
       </View>
     </ScreenContainer>
   );

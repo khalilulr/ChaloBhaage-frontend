@@ -34,21 +34,21 @@ export function UtilityRows({
       key: "wallet",
       label: "Wallet and Rewards Shop",
       icon: "account-balance-wallet",
-      accentColor: COLORS.gold,
+      accentColor: COLORS.royalGold,
       onPress: onOpenWallet,
     },
     {
       key: "share_cards",
       label: "My Share Cards",
       icon: "collections",
-      accentColor: COLORS.cyan,
+      accentColor: COLORS.electricCyan,
       onPress: onOpenShareCards,
     },
     {
       key: "subscription",
       label: "Subscription",
       icon: "workspace-premium",
-      accentColor: isPro ? COLORS.gold : COLORS.lime,
+      accentColor: isPro ? COLORS.royalGold : COLORS.primary,
       badgeText: isPro ? "Manage" : "Upgrade",
       badgeTone: isPro ? "gold" : "lime",
       onPress: onOpenSubscription,
@@ -62,7 +62,7 @@ export function UtilityRows({
         const isPressed = pressedKey === row.key;
         const pillBg =
           row.badgeTone === "gold" ? "rgba(255, 184, 0, 0.16)" : "rgba(200, 255, 0, 0.16)";
-        const pillText = row.badgeTone === "gold" ? COLORS.gold : COLORS.lime;
+        const pillText = row.badgeTone === "gold" ? COLORS.royalGold : COLORS.primary;
 
         return (
           <Pressable
@@ -71,12 +71,10 @@ export function UtilityRows({
             onPressIn={() => setPressedKey(row.key)}
             onPressOut={() => setPressedKey(null)}
             accessibilityRole="button"
-            accessibilityLabel={
-              row.badgeText ? `${row.label}, ${row.badgeText}` : row.label
-            }
+            accessibilityLabel={row.badgeText ? `${row.label}, ${row.badgeText}` : row.label}
             style={{
               minHeight: Math.max(54, MIN_TOUCH_TARGET),
-              paddingHorizontal: SPACING.base,
+              paddingHorizontal: SPACING.md,
               paddingVertical: SPACING.md,
               flexDirection: "row",
               alignItems: "center",

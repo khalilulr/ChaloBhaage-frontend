@@ -5,7 +5,7 @@ import { RADII, SPACING } from "@/theme/tokens";
 
 export function ProfileSkeleton() {
   return (
-    <View accessibilityLabel="Loading athlete profile" style={{ gap: SPACING.base }}>
+    <View accessibilityLabel="Loading athlete profile" style={{ gap: SPACING.md }}>
       {/* Identity & Rating Skeleton */}
       <Card variant="surface" style={{ gap: SPACING.md }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: SPACING.md }}>
@@ -21,11 +21,20 @@ export function ProfileSkeleton() {
 
       {/* Area Ranks Skeleton */}
       <Card variant="surface" style={{ gap: SPACING.md }}>
-        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+        <View
+          style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}
+        >
           <Skeleton width="48%" height={20} />
           <Skeleton width={48} height={26} borderRadius={RADII.full} />
         </View>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", gap: SPACING.sm }}>
+        <View
+          style={{
+            flexDirection: "row",
+            flexWrap: "wrap",
+            justifyContent: "space-between",
+            gap: SPACING.sm,
+          }}
+        >
           <Skeleton width="48%" height={86} borderRadius={RADII.md} />
           <Skeleton width="48%" height={86} borderRadius={RADII.md} />
         </View>
@@ -34,7 +43,14 @@ export function ProfileSkeleton() {
       {/* Records Skeleton */}
       <Card variant="surface" style={{ gap: SPACING.md }}>
         <Skeleton width="32%" height={20} />
-        <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", gap: SPACING.sm }}>
+        <View
+          style={{
+            flexDirection: "row",
+            flexWrap: "wrap",
+            justifyContent: "space-between",
+            gap: SPACING.sm,
+          }}
+        >
           <Skeleton width="48%" height={88} borderRadius={RADII.md} />
           <Skeleton width="48%" height={88} borderRadius={RADII.md} />
           <Skeleton width="48%" height={88} borderRadius={RADII.md} />

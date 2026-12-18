@@ -39,7 +39,7 @@ export function RecordsGrid({ records, distanceUnit = "km" }: RecordsGridProps) 
       value: records.highestLevelCleared > 0 ? `Level ${records.highestLevelCleared}` : "None",
       caption: `${formatLocaleNumber(records.levelsClearedCount)} cleared · Current: L${records.currentLevel}`,
       icon: "trophy-outline",
-      accent: COLORS.lime,
+      accent: COLORS.primary,
     },
     {
       key: "longest_streak",
@@ -47,7 +47,7 @@ export function RecordsGrid({ records, distanceUnit = "km" }: RecordsGridProps) 
       value: formatDaysPlural(records.longestStreakDays),
       caption: `Current: ${formatDaysPlural(records.currentStreakDays)}`,
       icon: "fire",
-      accent: COLORS.orange,
+      accent: COLORS.pulseOrange,
     },
     {
       key: "race_wins",
@@ -55,7 +55,7 @@ export function RecordsGrid({ records, distanceUnit = "km" }: RecordsGridProps) 
       value: formatLocaleNumber(records.raceWins),
       caption: records.raceWins === 1 ? "Live race victory" : "Live race victories",
       icon: "flag-checkered",
-      accent: COLORS.cyan,
+      accent: COLORS.electricCyan,
     },
     {
       key: "total_distance",
@@ -63,7 +63,7 @@ export function RecordsGrid({ records, distanceUnit = "km" }: RecordsGridProps) 
       value: distanceLabel,
       caption: "Verified lifetime distance",
       icon: "map-marker-path",
-      accent: COLORS.gold,
+      accent: COLORS.royalGold,
     },
   ];
 

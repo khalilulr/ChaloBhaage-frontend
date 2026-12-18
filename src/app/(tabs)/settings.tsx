@@ -246,8 +246,10 @@ export default function SettingsScreen() {
                 borderTopColor: COLORS.borderSubtle,
               }}
             >
-              <View style={{ flexDirection: "row", alignItems: "center", gap: SPACING.gap, flex: 1 }}>
-                <MaterialIcons name="leaderboard" size={20} color={COLORS.cyan} />
+              <View
+                style={{ flexDirection: "row", alignItems: "center", gap: SPACING.gap, flex: 1 }}
+              >
+                <MaterialIcons name="leaderboard" size={20} color={COLORS.electricCyan} />
                 <View style={{ flex: 1 }}>
                   <TelemetryText variant="bodyMd" color={COLORS.textPrimary}>
                     Area Ranks Leaderboard
@@ -262,7 +264,7 @@ export default function SettingsScreen() {
                 onValueChange={(val) => {
                   void handleToggleAreaRanksConsent(val);
                 }}
-                trackColor={{ false: COLORS.borderSubtle, true: COLORS.cyan }}
+                trackColor={{ false: COLORS.borderSubtle, true: COLORS.electricCyan }}
                 thumbColor={COLORS.textPrimary}
               />
             </View>

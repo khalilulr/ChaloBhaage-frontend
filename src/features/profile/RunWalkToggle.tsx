@@ -42,7 +42,7 @@ export function RunWalkToggle({ mode, onChangeMode }: RunWalkToggleProps) {
               flex: 1,
               minHeight: MIN_TOUCH_TARGET,
               borderRadius: RADII.sm,
-              backgroundColor: selected ? COLORS.lime : "transparent",
+              backgroundColor: selected ? COLORS.primary : "transparent",
               flexDirection: "row",
               alignItems: "center",
               justifyContent: "center",
@@ -53,13 +53,13 @@ export function RunWalkToggle({ mode, onChangeMode }: RunWalkToggleProps) {
             <MaterialCommunityIcons
               name={opt.icon}
               size={18}
-              color={selected ? COLORS.onLime : COLORS.textSecondary}
+              color={selected ? COLORS.onPrimary : COLORS.textSecondary}
             />
             <TelemetryText
               style={{
                 fontFamily: "PlusJakartaSans_700Bold",
                 fontSize: 14,
-                color: selected ? COLORS.onLime : COLORS.textSecondary,
+                color: selected ? COLORS.onPrimary : COLORS.textSecondary,
               }}
             >
               {opt.label}

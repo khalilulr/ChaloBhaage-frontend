@@ -41,9 +41,13 @@ export function BadgeSheet({ badge, onDismiss }: BadgeSheetProps) {
       : 0;
 
   return (
-    <AppBottomSheet sheetRef={sheetRef} title={badge?.name ?? "Badge details"} onDismiss={onDismiss}>
+    <AppBottomSheet
+      sheetRef={sheetRef}
+      title={badge?.name ?? "Badge details"}
+      onDismiss={onDismiss}
+    >
       {badge ? (
-        <View style={{ gap: SPACING.base }}>
+        <View style={{ gap: SPACING.md }}>
           <View style={{ alignItems: "center", gap: SPACING.md, paddingTop: SPACING.xs }}>
             <View
               style={{
@@ -83,7 +87,7 @@ export function BadgeSheet({ badge, onDismiss }: BadgeSheetProps) {
               borderRadius: RADII.md,
               borderWidth: 1,
               borderColor: COLORS.borderSubtle,
-              padding: SPACING.base,
+              padding: SPACING.md,
               gap: SPACING.sm,
             }}
           >
@@ -142,7 +146,7 @@ export function BadgeSheet({ badge, onDismiss }: BadgeSheetProps) {
             ) : null}
           </View>
 
-          <Button title="Close" variant="secondary" onPress={() => sheetRef.current?.dismiss()} />
+          <Button label="Close" variant="secondary" onPress={() => sheetRef.current?.dismiss()} />
         </View>
       ) : null}
     </AppBottomSheet>

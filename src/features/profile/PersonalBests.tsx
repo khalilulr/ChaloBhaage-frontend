@@ -12,11 +12,7 @@ export interface PersonalBestsProps {
   onPressRun: (runId: string) => void;
 }
 
-export function PersonalBests({
-  items,
-  distanceUnit = "km",
-  onPressRun,
-}: PersonalBestsProps) {
+export function PersonalBests({ items, distanceUnit = "km", onPressRun }: PersonalBestsProps) {
   const isHorizontal = items.length > 3;
 
   return (
@@ -38,7 +34,7 @@ export function PersonalBests({
             borderRadius: RADII.md,
             borderWidth: 1,
             borderColor: COLORS.borderSubtle,
-            padding: SPACING.base,
+            padding: SPACING.md,
           }}
         >
           <TelemetryText
@@ -149,9 +145,7 @@ function PersonalBestTile({
         >
           {item.label}
         </TelemetryText>
-        {canOpenRun ? (
-          <MaterialIcons name="north-east" size={14} color={COLORS.lime} />
-        ) : null}
+        {canOpenRun ? <MaterialIcons name="north-east" size={14} color={COLORS.primary} /> : null}
       </View>
 
       <TelemetryText

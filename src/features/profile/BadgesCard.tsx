@@ -46,8 +46,8 @@ export function BadgesCard({
             color: COLORS.textPrimary,
           }}
         >
-          Badges ({formatLocaleNumber(badges.earnedCount)} /{" "}
-          {formatLocaleNumber(badges.totalCount)})
+          Badges ({formatLocaleNumber(badges.earnedCount)} / {formatLocaleNumber(badges.totalCount)}
+          )
         </TelemetryText>
 
         <Pressable
@@ -64,7 +64,7 @@ export function BadgesCard({
             style={{
               fontFamily: "PlusJakartaSans_700Bold",
               fontSize: 14,
-              color: COLORS.lime,
+              color: COLORS.primary,
             }}
           >
             See all
@@ -79,7 +79,7 @@ export function BadgesCard({
             borderRadius: RADII.md,
             borderWidth: 1,
             borderColor: COLORS.borderSubtle,
-            padding: SPACING.base,
+            padding: SPACING.md,
           }}
         >
           <TelemetryText
@@ -128,7 +128,7 @@ export function BadgesCard({
                 style={{
                   fontFamily: "PlusJakartaSans_600SemiBold",
                   fontSize: 13,
-                  color: COLORS.cyan,
+                  color: COLORS.electricCyan,
                 }}
               >
                 Edit

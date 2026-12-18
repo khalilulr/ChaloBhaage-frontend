@@ -11,10 +11,7 @@ export interface LevelProgressCardProps {
   onOpenLevelMap: () => void;
 }
 
-export function LevelProgressCard({
-  levelProgress,
-  onOpenLevelMap,
-}: LevelProgressCardProps) {
+export function LevelProgressCard({ levelProgress, onOpenLevelMap }: LevelProgressCardProps) {
   if (!levelProgress) {
     return null;
   }
@@ -49,7 +46,7 @@ export function LevelProgressCard({
             style={{
               fontFamily: "PlusJakartaSans_800ExtraBold",
               fontSize: 13,
-              color: COLORS.lime,
+              color: COLORS.primary,
               letterSpacing: 0.6,
             }}
           >
@@ -68,12 +65,12 @@ export function LevelProgressCard({
             backgroundColor: "rgba(255, 184, 0, 0.14)",
           }}
         >
-          <MaterialIcons name="monetization-on" size={14} color={COLORS.gold} />
+          <MaterialIcons name="monetization-on" size={14} color={COLORS.royalGold} />
           <TelemetryText
             style={{
               fontFamily: "PlusJakartaSans_700Bold",
               fontSize: 13,
-              color: COLORS.gold,
+              color: COLORS.royalGold,
             }}
           >
             +{formatLocaleNumber(levelProgress.rewardCoins)} coins
@@ -124,7 +121,7 @@ export function LevelProgressCard({
             style={{
               fontFamily: "PlusJakartaSans_700Bold",
               fontSize: 13,
-              color: COLORS.lime,
+              color: COLORS.primary,
             }}
           >
             {pct}%
@@ -146,7 +143,7 @@ export function LevelProgressCard({
               width: `${pct}%`,
               height: "100%",
               borderRadius: RADII.full,
-              backgroundColor: COLORS.lime,
+              backgroundColor: COLORS.primary,
             }}
           />
         </View>
@@ -170,12 +167,12 @@ export function LevelProgressCard({
           style={{
             fontFamily: "PlusJakartaSans_700Bold",
             fontSize: 14,
-            color: COLORS.lime,
+            color: COLORS.primary,
           }}
         >
           Open Level Map
         </TelemetryText>
-        <MaterialIcons name="chevron-right" size={20} color={COLORS.lime} />
+        <MaterialIcons name="chevron-right" size={20} color={COLORS.primary} />
       </Pressable>
     </Card>
   );

@@ -3,14 +3,7 @@ import { Pressable, View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  Button,
-  Card,
-  ScreenContainer,
-  ScreenHeader,
-  Skeleton,
-  TelemetryText,
-} from "@/components";
+import { Button, Card, ScreenContainer, ScreenHeader, Skeleton, TelemetryText } from "@/components";
 import {
   formatLocaleDate,
   getBadgeAccentStyle,
@@ -88,13 +81,8 @@ export default function BadgesScreen() {
       />
 
       {saveError ? (
-        <Card
-          variant="surface"
-          style={{ borderColor: COLORS.error, padding: SPACING.md }}
-        >
-          <TelemetryText style={{ fontSize: 13, color: COLORS.error }}>
-            {saveError}
-          </TelemetryText>
+        <Card variant="surface" style={{ borderColor: COLORS.error, padding: SPACING.md }}>
+          <TelemetryText style={{ fontSize: 13, color: COLORS.error }}>{saveError}</TelemetryText>
         </Card>
       ) : null}
 
@@ -110,7 +98,7 @@ export default function BadgesScreen() {
             Could not load badges
           </TelemetryText>
           <Button
-            title="Retry"
+            label="Retry"
             variant="primary"
             onPress={() => {
               void query.refetch();
@@ -118,7 +106,7 @@ export default function BadgesScreen() {
           />
         </Card>
       ) : (
-        <View style={{ gap: SPACING.base }}>
+        <View style={{ gap: SPACING.md }}>
           {(query.data?.earned ?? []).length > 0 ? (
             <View style={{ gap: SPACING.sm }}>
               <TelemetryText
@@ -131,9 +119,7 @@ export default function BadgesScreen() {
                 Earned ({query.data?.earned.length ?? 0})
               </TelemetryText>
               {(query.data?.earned ?? []).map((badge) => {
-                const accent = getBadgeAccentStyle(
-                  badge.featured ? "gold" : "primary"
-                );
+                const accent = getBadgeAccentStyle(badge.featured ? "gold" : "primary");
                 const iconName = getBadgeIconName(badge.badge_id);
                 return (
                   <Pressable
@@ -141,9 +127,7 @@ export default function BadgesScreen() {
                     disabled={!isEditMode || featuredMutation.isPending}
                     onPress={() => handleToggleFeatured(badge.badge_id)}
                     accessibilityRole={isEditMode ? "switch" : "text"}
-                    accessibilityState={
-                      isEditMode ? { checked: badge.featured } : undefined
-                    }
+                    accessibilityState={isEditMode ? { checked: badge.featured } : undefined}
                     style={{
                       minHeight: Math.max(64, MIN_TOUCH_TARGET),
                       backgroundColor: COLORS.surface,
@@ -193,7 +177,7 @@ export default function BadgesScreen() {
                         style={{
                           fontFamily: "PlusJakartaSans_700Bold",
                           fontSize: 13,
-                          color: badge.featured ? COLORS.gold : COLORS.textSecondary,
+                          color: badge.featured ? COLORS.royalGold : COLORS.textSecondary,
                         }}
                       >
                         {badge.featured ? "Featured" : "Feature"}

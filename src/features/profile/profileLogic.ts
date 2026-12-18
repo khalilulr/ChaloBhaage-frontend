@@ -136,7 +136,10 @@ export function getBadgeAccentStyle(accent: string | null | undefined): BadgeAcc
   return ACCENT_STYLE_MAP[key] ?? FALLBACK_ACCENT_STYLE;
 }
 
-export function getAreaScopeFallbackLabel(scope: string | null | undefined, label?: string | null): string {
+export function getAreaScopeFallbackLabel(
+  scope: string | null | undefined,
+  label?: string | null
+): string {
   if (typeof label === "string" && label.trim().length > 0) {
     return label.trim();
   }
@@ -165,10 +168,7 @@ export function getInitialsFromName(displayName: string | null | undefined): str
   return `${parts[0][0] ?? ""}${parts[parts.length - 1][0] ?? ""}`.toUpperCase();
 }
 
-export function formatLocaleNumber(
-  value: number,
-  options?: Intl.NumberFormatOptions
-): string {
+export function formatLocaleNumber(value: number, options?: Intl.NumberFormatOptions): string {
   if (!Number.isFinite(value)) return "0";
   try {
     return new Intl.NumberFormat(undefined, options).format(value);
@@ -419,9 +419,7 @@ function buildRatingFromBackend(params: {
       ? BACKEND_TIER_LADDER[idx]
       : {
           id: lower || "tier",
-          name: tierKey
-            ? tierKey.charAt(0).toUpperCase() + tierKey.slice(1)
-            : "Unrated",
+          name: tierKey ? tierKey.charAt(0).toUpperCase() + tierKey.slice(1) : "Unrated",
           minElo: 0,
           order: 1,
           requiredLevel: null,
@@ -524,9 +522,7 @@ export function mapBackendToProfileResponse(bundle: BackendMeProfileBundle): Pro
   });
 
   const featured =
-    featuredIds.size > 0
-      ? earnedBadges.filter((b) => featuredIds.has(b.id))
-      : featuredFromProfile;
+    featuredIds.size > 0 ? earnedBadges.filter((b) => featuredIds.has(b.id)) : featuredFromProfile;
 
   const recent = [...earnedBadges].sort((a, b) =>
     (b.earnedAt ?? "").localeCompare(a.earnedAt ?? "")
