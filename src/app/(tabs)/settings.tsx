@@ -14,6 +14,7 @@ import {
   TelemetryText,
 } from "@/components";
 import { useRequireAuth } from "@/hooks/useRequireAuth";
+import { useUpdateAreaRanks } from "@/features/profile/useProfile";
 import { ROUTES } from "@/navigation/routes";
 import { authService, expoRunRecorder, type LocationPermissionStatus } from "@/services";
 import { useAppStore } from "@/stores/useAppStore";
@@ -35,6 +36,7 @@ export default function SettingsScreen() {
   const setUnits = useAppStore((s) => s.setUnits);
   const setOffline = useAppStore((s) => s.setOffline);
   const clearGuestFlags = useAppStore((s) => s.clearGuestFlags);
+  const { toggleAreaRanks, isUpdating: isUpdatingAreaRanks } = useUpdateAreaRanks("live");
 
   const [locationPerm, setLocationPerm] = useState<LocationPermissionStatus>("denied");
   const [notifGranted, setNotifGranted] = useState(false);
@@ -71,15 +73,8 @@ export default function SettingsScreen() {
     void queryClient.invalidateQueries({ queryKey: ["profile"] });
   };
 
-  const handleToggleAreaRanksConsent = async (enabled: boolean) => {
-    const prev = consents;
-    setConsents({ ...consents, area: enabled });
-    try {
-      await authService.updateProfile({ consents: { area_ranks: enabled } });
-      void queryClient.invalidateQueries({ queryKey: ["profile"] });
-    } catch {
-      setConsents(prev);
-    }
+  const handleToggleAreaRanksConsent = (enabled: boolean) => {
+    toggleAreaRanks(enabled);
   };
 
   return (
@@ -261,9 +256,8 @@ export default function SettingsScreen() {
               </View>
               <Switch
                 value={consents.area}
-                onValueChange={(val) => {
-                  void handleToggleAreaRanksConsent(val);
-                }}
+                disabled={isUpdatingAreaRanks}
+                onValueChange={handleToggleAreaRanksConsent}
                 trackColor={{ false: COLORS.borderSubtle, true: COLORS.electricCyan }}
                 thumbColor={COLORS.textPrimary}
               />

@@ -6,20 +6,43 @@ import {
   normalizeProfileResponse,
 } from "@/features/profile/profileLogic";
 import type {
+  ApproximateAreaPayload,
   BackendMeProfileBundle,
+  LeaderboardApiResponse,
   ProfileApiResponse,
   ProfileAreaRanks,
+  ProfileRatingMode,
 } from "@/features/profile/types";
-import { apiClient } from "./apiClient";
+import { ApiError, apiClient } from "./apiClient";
 
 export interface ProfileFetchBundle {
   profile: ProfileApiResponse;
   levelsApi: LevelsApiResponse | null;
 }
 
+export interface UpdateAreaRanksResult {
+  enabled: boolean;
+  areaRanks: ProfileAreaRanks;
+  profile?: ProfileApiResponse;
+}
+
+export interface FetchLeaderboardParams {
+  mode: ProfileRatingMode;
+  scope: string;
+  cursor?: string | null;
+  limit?: number;
+}
+
 export interface ProfileService {
-  fetchProfile(cachedLevels?: LevelsApiResponse | null): Promise<ProfileFetchBundle>;
-  updateAreaRanks(enabled: boolean): Promise<ProfileAreaRanks>;
+  fetchProfile(
+    cachedLevels?: LevelsApiResponse | null,
+    mode?: ProfileRatingMode
+  ): Promise<ProfileFetchBundle>;
+  updateAreaRanks(
+    enabled: boolean,
+    area?: ApproximateAreaPayload | null
+  ): Promise<UpdateAreaRanksResult>;
+  fetchLeaderboard(params: FetchLeaderboardParams): Promise<LeaderboardApiResponse>;
 }
 
 interface BackendLevelsDto {
@@ -44,95 +67,131 @@ interface BackendWalletDto {
   balance: number;
 }
 
+interface BackendPatchAreaRanksResponse {
+  enabled: boolean;
+  area?: ApproximateAreaPayload | null;
+  areaRanks: ProfileAreaRanks;
+  profile?: ProfileApiResponse;
+}
+
+async function fetchLegacyProfileBundle(
+  cachedLevels?: LevelsApiResponse | null,
+  mode: ProfileRatingMode = "run"
+): Promise<ProfileFetchBundle> {
+  const [me, meProfile] = await Promise.all([
+    apiClient.request<BackendMeProfileBundle["me"]>("/v1/me"),
+    apiClient.request<BackendMeProfileBundle["meProfile"]>("/v1/me/profile"),
+  ]);
+
+  const [badgesRes, activitySummary, levelsDto, walletDto, leaderboardRes] = await Promise.all([
+    apiClient
+      .request<NonNullable<BackendMeProfileBundle["badgesRes"]>>("/v1/me/badges")
+      .catch(() => null),
+    apiClient
+      .request<NonNullable<BackendMeProfileBundle["activitySummary"]>>("/v1/activities/summary")
+      .catch(() => null),
+    cachedLevels
+      ? Promise.resolve(null)
+      : apiClient.request<BackendLevelsDto>("/v1/levels").catch(() => null),
+    cachedLevels
+      ? Promise.resolve(null)
+      : apiClient.request<BackendWalletDto>("/v1/wallet").catch(() => null),
+    me.consents?.area_ranks
+      ? apiClient
+          .request<NonNullable<BackendMeProfileBundle["leaderboardRes"]>>(
+            `/v1/leaderboard?type=${mode}&limit=20`
+          )
+          .catch(() => null)
+      : Promise.resolve(null),
+  ]);
+
+  const levelsApi =
+    cachedLevels ??
+    (levelsDto
+      ? mapBackendLevelsToApiResponse({
+          levelsRes: levelsDto,
+          me: { id: me.id, premium: Boolean(me.premium) },
+          profile: meProfile,
+          wallet: { balance: walletDto?.balance ?? 0 },
+        })
+      : null);
+
+  const profile = normalizeProfileResponse(
+    mapBackendToProfileResponse({
+      me,
+      meProfile,
+      badgesRes,
+      levelsApi,
+      activitySummary,
+      leaderboardRes,
+    })
+  );
+
+  return { profile, levelsApi };
+}
+
 export const profileService: ProfileService = {
-  async fetchProfile(cachedLevels?: LevelsApiResponse | null): Promise<ProfileFetchBundle> {
-    const [me, meProfile] = await Promise.all([
-      apiClient.request<BackendMeProfileBundle["me"]>("/v1/me"),
-      apiClient.request<BackendMeProfileBundle["meProfile"]>("/v1/me/profile"),
-    ]);
-
-    const [badgesRes, activitySummary, levelsDto, walletDto, leaderboardRes] = await Promise.all([
-      apiClient
-        .request<NonNullable<BackendMeProfileBundle["badgesRes"]>>("/v1/me/badges")
-        .catch(() => null),
-      apiClient
-        .request<NonNullable<BackendMeProfileBundle["activitySummary"]>>("/v1/activities/summary")
-        .catch(() => null),
-      cachedLevels
-        ? Promise.resolve(null)
-        : apiClient.request<BackendLevelsDto>("/v1/levels").catch(() => null),
-      cachedLevels
-        ? Promise.resolve(null)
-        : apiClient.request<BackendWalletDto>("/v1/wallet").catch(() => null),
-      me.consents?.area_ranks
-        ? apiClient
-            .request<NonNullable<BackendMeProfileBundle["leaderboardRes"]>>(
-              "/v1/leaderboard?type=run&limit=20"
-            )
-            .catch(() => null)
-        : Promise.resolve(null),
-    ]);
-
-    const levelsApi =
-      cachedLevels ??
-      (levelsDto
-        ? mapBackendLevelsToApiResponse({
-            levelsRes: levelsDto,
-            me: { id: me.id, premium: Boolean(me.premium) },
-            profile: meProfile,
-            wallet: { balance: walletDto?.balance ?? 0 },
-          })
-        : null);
-
-    const profile = normalizeProfileResponse(
-      mapBackendToProfileResponse({
-        me,
-        meProfile,
-        badgesRes,
-        levelsApi,
-        activitySummary,
-        leaderboardRes,
-      })
-    );
-
-    return { profile, levelsApi };
+  async fetchProfile(
+    cachedLevels?: LevelsApiResponse | null,
+    mode: ProfileRatingMode = "run"
+  ): Promise<ProfileFetchBundle> {
+    try {
+      const response = await apiClient.request<ProfileApiResponse>(`/v1/profile/me?mode=${mode}`);
+      return {
+        profile: normalizeProfileResponse(response),
+        levelsApi: cachedLevels ?? null,
+      };
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) {
+        return fetchLegacyProfileBundle(cachedLevels, mode);
+      }
+      throw error;
+    }
   },
 
-  async updateAreaRanks(enabled: boolean): Promise<ProfileAreaRanks> {
-    await apiClient.request("/v1/me", {
-      method: "PATCH",
-      body: { consents: { area_ranks: enabled } },
-    });
-
-    if (!enabled) {
-      return { enabled: false, items: [] };
+  async updateAreaRanks(
+    enabled: boolean,
+    area?: ApproximateAreaPayload | null
+  ): Promise<UpdateAreaRanksResult> {
+    try {
+      const body: { enabled: boolean; area?: ApproximateAreaPayload } = { enabled };
+      if (enabled && area) {
+        body.area = area;
+      }
+      const res = await apiClient.request<BackendPatchAreaRanksResponse>("/v1/profile/area-ranks", {
+        method: "PATCH",
+        body,
+      });
+      return {
+        enabled: res.enabled,
+        areaRanks: res.areaRanks,
+        profile: res.profile ? normalizeProfileResponse(res.profile) : undefined,
+      };
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) {
+        await apiClient.request("/v1/me", {
+          method: "PATCH",
+          body: { consents: { area_ranks: enabled } },
+        });
+        return {
+          enabled,
+          areaRanks: { enabled, items: [] },
+        };
+      }
+      throw error;
     }
+  },
 
-    const leaderboardRes = await apiClient
-      .request<NonNullable<BackendMeProfileBundle["leaderboardRes"]>>(
-        "/v1/leaderboard?type=run&limit=20"
-      )
-      .catch(() => null);
-
-    const total = leaderboardRes?.entries?.length ?? 0;
-    const rank = leaderboardRes?.caller?.rank ?? null;
-
-    return {
-      enabled: true,
-      items:
-        rank && rank > 0
-          ? [
-              {
-                scope: "area",
-                label: "Run Ladder",
-                rank,
-                total: Math.max(total, rank),
-                delta: 0,
-                caption: `of ${Math.max(total, rank)} runners`,
-              },
-            ]
-          : [],
-    };
+  async fetchLeaderboard(params: FetchLeaderboardParams): Promise<LeaderboardApiResponse> {
+    const query = new URLSearchParams({
+      mode: params.mode,
+      scope: params.scope,
+      limit: String(params.limit ?? 20),
+    });
+    if (params.cursor) {
+      query.set("cursor", params.cursor);
+    }
+    return apiClient.request<LeaderboardApiResponse>(`/v1/leaderboard?${query.toString()}`);
   },
 };
 
@@ -150,12 +209,33 @@ export function createMockProfileService(
       };
     },
 
-    async updateAreaRanks(enabled: boolean): Promise<ProfileAreaRanks> {
+    async updateAreaRanks(enabled: boolean): Promise<UpdateAreaRanksResult> {
       if (options?.failAreaRanksToggle) {
         throw new Error("Could not update area rank preference. Please try again.");
       }
       state = applyAreaRanksToggle(state, enabled);
-      return state.areaRanks ?? { enabled, items: [] };
+      return {
+        enabled,
+        areaRanks: state.areaRanks ?? { enabled, items: [] },
+        profile: normalizeProfileResponse(state),
+      };
+    },
+
+    async fetchLeaderboard(params: FetchLeaderboardParams): Promise<LeaderboardApiResponse> {
+      const rankItem = state.areaRanks?.items.find((i) => i.scope === params.scope);
+      return {
+        scope: params.scope,
+        scopeKey: params.scope,
+        label: rankItem?.label ?? params.scope,
+        me: {
+          rank: rankItem?.rank ?? null,
+          total: rankItem?.total ?? 0,
+          elo: state.ratings[params.mode].elo,
+          delta: rankItem?.delta ?? null,
+        },
+        items: [],
+        nextCursor: null,
+      };
     },
   };
 }

@@ -237,7 +237,7 @@ export function formatPersonalBestDisplay(
 
 function formatNumericPersonalBest(
   raw: number,
-  unit: "time" | "distance",
+  unit: string,
   distanceUnit: "km" | "mi"
 ): { displayValue: string; subtitle: string | null } {
   if (!Number.isFinite(raw) || raw <= 0) {
@@ -246,7 +246,7 @@ function formatNumericPersonalBest(
   if (unit === "time") {
     return { displayValue: formatDurationSeconds(raw), subtitle: null };
   }
-  const km = raw >= 100 ? raw / 1000 : raw;
+  const km = unit === "km" || unit === "mi" ? raw : raw >= 100 ? raw / 1000 : raw;
   const converted = distanceUnit === "mi" ? km * 0.621371 : km;
   const suffix = distanceUnit === "mi" ? "mi" : "km";
   return {
@@ -293,9 +293,13 @@ export function getRankDeltaDisplay(delta: number | null | undefined): RankDelta
 }
 
 export function normalizeAreaRankItem(item: ProfileAreaRankItem): ProfileAreaRankItem {
-  const rank = Number.isFinite(item.rank) ? Math.max(0, Math.round(item.rank)) : 0;
+  const rank =
+    typeof item.rank === "number" && Number.isFinite(item.rank) && item.rank > 0
+      ? Math.round(item.rank)
+      : null;
   const total = Number.isFinite(item.total) ? Math.max(0, Math.round(item.total)) : 0;
-  const delta = Number.isFinite(item.delta) ? Math.round(item.delta) : 0;
+  const delta =
+    typeof item.delta === "number" && Number.isFinite(item.delta) ? Math.round(item.delta) : null;
   const label = getAreaScopeFallbackLabel(item.scope, item.label);
   const caption =
     typeof item.caption === "string" && item.caption.trim().length > 0
@@ -643,6 +647,26 @@ export function mapBackendToProfileResponse(bundle: BackendMeProfileBundle): Pro
   };
 }
 
+function normalizeServerBadge(rawBadge: Partial<ProfileBadge>): ProfileBadge {
+  const id = typeof rawBadge.id === "string" ? rawBadge.id : "badge";
+  const inferred = inferBadgeAccentAndIcon(id);
+  return {
+    id,
+    name: typeof rawBadge.name === "string" && rawBadge.name ? rawBadge.name : id,
+    description:
+      typeof rawBadge.description === "string" && rawBadge.description.trim()
+        ? rawBadge.description
+        : "Complete verified activities to progress this badge.",
+    icon: typeof rawBadge.icon === "string" && rawBadge.icon.trim() ? rawBadge.icon : inferred.icon,
+    accent:
+      typeof rawBadge.accent === "string" && rawBadge.accent.trim()
+        ? rawBadge.accent
+        : inferred.accent,
+    earnedAt: typeof rawBadge.earnedAt === "string" ? rawBadge.earnedAt : null,
+    progress: rawBadge.progress ?? null,
+  };
+}
+
 export function normalizeProfileResponse(raw: ProfileApiResponse): ProfileApiResponse {
   return {
     ...raw,
@@ -656,9 +680,9 @@ export function normalizeProfileResponse(raw: ProfileApiResponse): ProfileApiRes
     badges: raw.badges
       ? {
           ...raw.badges,
-          featured: raw.badges.featured ?? [],
-          recent: raw.badges.recent ?? [],
-          locked: raw.badges.locked ?? [],
+          featured: (raw.badges.featured ?? []).map(normalizeServerBadge),
+          recent: (raw.badges.recent ?? []).map(normalizeServerBadge),
+          locked: (raw.badges.locked ?? []).map(normalizeServerBadge),
         }
       : null,
   };

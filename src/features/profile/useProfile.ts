@@ -8,6 +8,7 @@ import {
   createMockProfileService,
   profileService,
   type ProfileFetchBundle,
+  type UpdateAreaRanksResult,
 } from "@/services/profile";
 import { useAppStore } from "@/stores/useAppStore";
 import {
@@ -16,8 +17,8 @@ import {
   normalizeProfileResponse,
 } from "./profileLogic";
 import type {
+  ApproximateAreaPayload,
   ProfileApiResponse,
-  ProfileAreaRanks,
   ProfileDatasetMode,
   ProfileRatingMode,
 } from "./types";
@@ -25,8 +26,49 @@ import type { LevelsApiResponse } from "../levels/types";
 
 const PROFILE_STALE_TIME_MS = 20_000;
 
-export function getProfileQueryKey(datasetMode: ProfileDatasetMode) {
-  return ["profile", datasetMode] as const;
+export function getProfileQueryKey(
+  datasetMode: ProfileDatasetMode,
+  ratingMode: ProfileRatingMode = "run"
+) {
+  return ["profile", datasetMode, datasetMode === "live" ? ratingMode : "all"] as const;
+}
+
+/**
+ * Resolves coarse { city, state, country } on-device and discards exact coordinates
+ * before sending approximate area to PATCH /v1/profile/area-ranks.
+ */
+async function resolveApproximateAreaFromDevice(): Promise<ApproximateAreaPayload | null> {
+  try {
+    const position =
+      (await Location.getLastKnownPositionAsync()) ??
+      (await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.Balanced,
+      }));
+    if (!position) {
+      return null;
+    }
+
+    const places = await Location.reverseGeocodeAsync({
+      latitude: position.coords.latitude,
+      longitude: position.coords.longitude,
+    });
+    const first = places[0];
+    if (!first) {
+      return null;
+    }
+
+    const city = (first.city ?? first.subregion ?? first.district ?? "").trim();
+    const state = (first.region ?? first.subregion ?? "").trim();
+    const country = (first.isoCountryCode ?? "").trim().toUpperCase();
+
+    if (!city || !state || !/^[A-Z]{2}$/.test(country)) {
+      return null;
+    }
+
+    return { city, state, country };
+  } catch {
+    return null;
+  }
 }
 
 export function useProfile(datasetMode: ProfileDatasetMode = "live") {
@@ -56,19 +98,26 @@ export function useProfile(datasetMode: ProfileDatasetMode = "live") {
     return mockServices[datasetMode];
   }, [datasetMode, mockServices]);
 
-  const queryKey = useMemo(() => getProfileQueryKey(datasetMode), [datasetMode]);
+  const queryKey = useMemo(
+    () => getProfileQueryKey(datasetMode, ratingMode),
+    [datasetMode, ratingMode]
+  );
   const sharedLevelsQueryKey = useMemo(() => ["levels", "live"] as const, []);
 
   const query = useQuery<ProfileApiResponse, Error>({
     queryKey,
     staleTime: PROFILE_STALE_TIME_MS,
     enabled: datasetMode !== "live" || isSignedIn,
+    placeholderData: (prev) => prev,
     queryFn: async () => {
       const cachedLevels =
         datasetMode === "live"
           ? queryClient.getQueryData<LevelsApiResponse>(sharedLevelsQueryKey)
           : undefined;
-      const bundle: ProfileFetchBundle = await activeService.fetchProfile(cachedLevels ?? null);
+      const bundle: ProfileFetchBundle = await activeService.fetchProfile(
+        cachedLevels ?? null,
+        ratingMode
+      );
       if (datasetMode === "live" && bundle.levelsApi) {
         queryClient.setQueryData(sharedLevelsQueryKey, bundle.levelsApi);
       }
@@ -101,7 +150,7 @@ export function useProfile(datasetMode: ProfileDatasetMode = "live") {
     }, [datasetMode, isSignedIn, queryClient, queryKey])
   );
 
-  // Also observe live shared Levels query so HeroCard & Profile's LevelProgressCard stay identical.
+  // Observe shared Levels query only as fallback when profile.levelProgress is omitted.
   const sharedLevelsData =
     datasetMode === "live"
       ? queryClient.getQueryData<LevelsApiResponse>(sharedLevelsQueryKey)
@@ -119,10 +168,10 @@ export function useProfile(datasetMode: ProfileDatasetMode = "live") {
   const effectiveProfile = useMemo(() => {
     const base = query.data ?? (isOffline || query.isError ? savedFallback : null);
     if (!base) return null;
-    if (datasetMode === "live" && sharedLevelsData) {
+    if (datasetMode === "live" && !base.levelProgress && sharedLevelsData) {
       return {
         ...base,
-        levelProgress: deriveLevelProgressFromLevels(sharedLevelsData) ?? base.levelProgress,
+        levelProgress: deriveLevelProgressFromLevels(sharedLevelsData),
       };
     }
     return base;
@@ -154,6 +203,7 @@ export function useProfile(datasetMode: ProfileDatasetMode = "live") {
 
 export function useUpdateAreaRanks(datasetMode: ProfileDatasetMode = "live") {
   const queryClient = useQueryClient();
+  const ratingMode = useAppStore((s) => s.profileRatingMode);
   const consents = useAppStore((s) => s.consents);
   const setConsents = useAppStore((s) => s.setConsents);
   const [locationDenied, setLocationDenied] = useState(false);
@@ -164,61 +214,72 @@ export function useUpdateAreaRanks(datasetMode: ProfileDatasetMode = "live") {
     return createMockProfileService(PROFILE_MOCK_DATASETS[datasetMode]);
   }, [datasetMode]);
 
-  const queryKey = useMemo(() => getProfileQueryKey(datasetMode), [datasetMode]);
-
-  const mutation = useMutation<ProfileAreaRanks, Error, boolean, { previous?: ProfileApiResponse }>(
-    {
-      mutationFn: async (enabled: boolean) => {
-        if (enabled && datasetMode === "live") {
-          const perm = await Location.getForegroundPermissionsAsync();
-          let granted = perm.status === Location.PermissionStatus.GRANTED;
-          if (!granted) {
-            const requested = await Location.requestForegroundPermissionsAsync();
-            granted = requested.status === Location.PermissionStatus.GRANTED;
-          }
-          if (!granted) {
-            setLocationDenied(true);
-            throw new Error(
-              "Location permission is needed to estimate your approximate area leaderboard."
-            );
-          }
-        }
-        setLocationDenied(false);
-        return mockService.updateAreaRanks(enabled);
-      },
-      onMutate: async (enabled: boolean) => {
-        setToggleError(null);
-        await queryClient.cancelQueries({ queryKey });
-        const previous = queryClient.getQueryData<ProfileApiResponse>(queryKey);
-        if (previous) {
-          queryClient.setQueryData<ProfileApiResponse>(
-            queryKey,
-            applyAreaRanksToggle(previous, enabled)
-          );
-        }
-        return { previous };
-      },
-      onError: (err, _enabled, context) => {
-        if (context?.previous) {
-          queryClient.setQueryData<ProfileApiResponse>(queryKey, context.previous);
-        }
-        setToggleError(err.message || "Could not update area rank preference.");
-      },
-      onSuccess: (updatedAreaRanks, enabled) => {
-        if (datasetMode === "live") {
-          setConsents({ ...consents, area: enabled });
-        }
-        const current = queryClient.getQueryData<ProfileApiResponse>(queryKey);
-        if (current) {
-          queryClient.setQueryData<ProfileApiResponse>(
-            queryKey,
-            applyAreaRanksToggle(current, enabled, updatedAreaRanks)
-          );
-        }
-        void queryClient.invalidateQueries({ queryKey });
-      },
-    }
+  const queryKey = useMemo(
+    () => getProfileQueryKey(datasetMode, ratingMode),
+    [datasetMode, ratingMode]
   );
+
+  const mutation = useMutation<
+    UpdateAreaRanksResult,
+    Error,
+    boolean,
+    { previous?: ProfileApiResponse }
+  >({
+    mutationFn: async (enabled: boolean) => {
+      let approxArea: ApproximateAreaPayload | null = null;
+      if (enabled && datasetMode === "live") {
+        const perm = await Location.getForegroundPermissionsAsync();
+        let granted = perm.status === Location.PermissionStatus.GRANTED;
+        if (!granted) {
+          const requested = await Location.requestForegroundPermissionsAsync();
+          granted = requested.status === Location.PermissionStatus.GRANTED;
+        }
+        if (!granted) {
+          setLocationDenied(true);
+          throw new Error(
+            "Location permission is needed to estimate your approximate area leaderboard."
+          );
+        }
+        approxArea = await resolveApproximateAreaFromDevice();
+      }
+      setLocationDenied(false);
+      return mockService.updateAreaRanks(enabled, approxArea);
+    },
+    onMutate: async (enabled: boolean) => {
+      setToggleError(null);
+      await queryClient.cancelQueries({ queryKey });
+      const previous = queryClient.getQueryData<ProfileApiResponse>(queryKey);
+      if (previous) {
+        queryClient.setQueryData<ProfileApiResponse>(
+          queryKey,
+          applyAreaRanksToggle(previous, enabled)
+        );
+      }
+      return { previous };
+    },
+    onError: (err, _enabled, context) => {
+      if (context?.previous) {
+        queryClient.setQueryData<ProfileApiResponse>(queryKey, context.previous);
+      }
+      setToggleError(err.message || "Could not update area rank preference.");
+    },
+    onSuccess: (result, enabled) => {
+      if (datasetMode === "live") {
+        setConsents({ ...consents, area: enabled });
+      }
+      const current = queryClient.getQueryData<ProfileApiResponse>(queryKey);
+      if (result.profile) {
+        queryClient.setQueryData<ProfileApiResponse>(queryKey, result.profile);
+      } else if (current) {
+        queryClient.setQueryData<ProfileApiResponse>(
+          queryKey,
+          applyAreaRanksToggle(current, enabled, result.areaRanks)
+        );
+      }
+      void queryClient.invalidateQueries({ queryKey: ["profile"] });
+      void queryClient.invalidateQueries({ queryKey: ["leaderboard"] });
+    },
+  });
 
   const openAppSettings = useCallback(() => {
     void Linking.openSettings();

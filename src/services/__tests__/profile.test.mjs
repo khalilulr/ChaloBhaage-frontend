@@ -277,4 +277,70 @@ test("Profile UI components do not import mock fixtures and tab navigation prese
   );
   assert.equal(tabsLayout.includes('backBehavior="history"'), true);
   assert.equal(tabsLayout.includes("triggerProfileScrollToTop"), true);
+
+  const leaderboardsScreen = fs.readFileSync(
+    path.join(repoRoot, "src", "app", "(tabs)", "leaderboards.tsx"),
+    "utf8"
+  );
+  assert.equal(leaderboardsScreen.includes("@/mocks"), false);
+});
+
+test("cold-start null rank, null delta, km unit PB, and partial server badge payloads normalize safely", () => {
+  const unratedTile = normalizeAreaRankItem({
+    scope: "city",
+    label: "City",
+    rank: null,
+    total: 0,
+    delta: null,
+    caption: "No verified runs yet",
+  });
+  assert.equal(unratedTile.rank, null);
+  assert.equal(unratedTile.delta, null);
+  assert.equal(getRankDeltaDisplay(unratedTile.delta).direction, "flat");
+
+  const longestRun = formatPersonalBestDisplay({
+    id: "longest_run",
+    label: "Longest Run",
+    value: "14.20",
+    unit: "km",
+    runId: null,
+  });
+  assert.deepEqual(longestRun, { displayValue: "14.2 km", subtitle: null });
+
+  const normalizedProfile = normalizeProfileResponse({
+    ...MOCK_PROFILE_PRO_WITH_BADGES,
+    badges: {
+      earnedCount: 1,
+      totalCount: 2,
+      featuredLimit: 3,
+      featured: [
+        {
+          id: "ten_km_streak",
+          name: "Streak 10",
+          description: "",
+          icon: "",
+          accent: "",
+          earnedAt: "2026-12-18T00:00:00.000Z",
+          progress: null,
+        },
+      ],
+      recent: [],
+      locked: [
+        {
+          id: "race_winner",
+          name: "Race Winner",
+          description: "",
+          icon: "",
+          accent: "",
+          earnedAt: null,
+          progress: null,
+        },
+      ],
+    },
+  });
+
+  assert.equal(normalizedProfile.badges?.featured[0]?.icon, "fire");
+  assert.equal(normalizedProfile.badges?.featured[0]?.accent, "orange");
+  assert.equal(normalizedProfile.badges?.locked[0]?.icon, "crown");
+  assert.equal(normalizedProfile.badges?.locked[0]?.accent, "gold");
 });

@@ -38,10 +38,16 @@ export interface ProfileModeRating {
 export interface ProfileAreaRankItem {
   scope: string;
   label: string;
-  rank: number;
+  rank: number | null;
   total: number;
-  delta: number;
+  delta: number | null;
   caption: string;
+}
+
+export interface ApproximateAreaPayload {
+  city: string;
+  state: string;
+  country: string;
 }
 
 export interface ProfileAreaRanks {
@@ -63,8 +69,33 @@ export interface ProfilePersonalBest {
   id: string;
   label: string;
   value: string | number | null;
-  unit: "time" | "distance";
+  unit: "time" | "distance" | "km" | "mi" | string;
   runId: string | null;
+}
+
+export interface LeaderboardEntryItem {
+  rank: number;
+  userId: string;
+  displayName: string;
+  avatarUrl: string | null;
+  elo: number;
+  tier: string;
+  isMe: boolean;
+  best10kSeconds?: number;
+}
+
+export interface LeaderboardApiResponse {
+  scope: string;
+  scopeKey: string | null;
+  label: string;
+  me: {
+    rank: number | null;
+    total: number;
+    elo: number | null;
+    delta: number | null;
+  };
+  items: LeaderboardEntryItem[];
+  nextCursor: string | null;
 }
 
 export interface ProfileBadgeProgress {

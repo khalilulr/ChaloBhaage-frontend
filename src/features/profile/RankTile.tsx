@@ -12,6 +12,7 @@ export interface RankTileProps {
 }
 
 export function RankTile({ item, disabled = false }: RankTileProps) {
+  const isUnrated = !disabled && item.rank === null;
   const deltaDisplay = getRankDeltaDisplay(item.delta);
   const deltaColor =
     deltaDisplay.direction === "up"
@@ -22,7 +23,9 @@ export function RankTile({ item, disabled = false }: RankTileProps) {
 
   const accessibilityLabel = disabled
     ? `${item.label} rank unavailable`
-    : `${item.label} rank number ${item.rank} ${item.caption}, ${deltaDisplay.accessibilityLabel}`;
+    : isUnrated
+      ? `${item.label}: Unrated, ${item.caption}`
+      : `${item.label} rank number ${item.rank} ${item.caption}, ${deltaDisplay.accessibilityLabel}`;
 
   return (
     <View
@@ -58,7 +61,7 @@ export function RankTile({ item, disabled = false }: RankTileProps) {
           {item.label}
         </TelemetryText>
 
-        {!disabled ? (
+        {!disabled && !isUnrated ? (
           <View
             style={{
               flexDirection: "row",
@@ -87,12 +90,12 @@ export function RankTile({ item, disabled = false }: RankTileProps) {
       <TelemetryText
         style={{
           fontFamily: "BarlowCondensed_700Bold",
-          fontSize: 28,
+          fontSize: isUnrated ? 24 : 28,
           lineHeight: 32,
-          color: disabled ? COLORS.textMuted : COLORS.textPrimary,
+          color: disabled || isUnrated ? COLORS.textMuted : COLORS.textPrimary,
         }}
       >
-        {disabled ? "--" : `#${formatLocaleNumber(item.rank)}`}
+        {disabled ? "--" : isUnrated ? "Unrated" : `#${formatLocaleNumber(item.rank ?? 0)}`}
       </TelemetryText>
 
       <TelemetryText
