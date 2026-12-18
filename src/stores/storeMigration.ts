@@ -57,6 +57,8 @@ export interface PersistedAppSlice {
   consents: ConsentPreferences;
   distanceUnit: DistanceUnit;
   paceUnit: PaceUnit;
+  profileRatingMode: "run" | "walk";
+  cachedProfile: unknown | null;
   pendingRedirect: { pathname: string; params?: Record<string, string> } | null;
 }
 
@@ -201,5 +203,7 @@ export function migrateStoreState(
     upgradeNudge,
     pendingUpgradeNudgeRunCount:
       typeof raw.pendingUpgradeNudgeRunCount === "number" ? raw.pendingUpgradeNudgeRunCount : null,
+    profileRatingMode: raw.profileRatingMode === "walk" ? "walk" : "run",
+    cachedProfile: raw.cachedProfile && typeof raw.cachedProfile === "object" ? raw.cachedProfile : null,
   };
 }

@@ -128,6 +128,8 @@ export interface AppState {
   // Preferences
   distanceUnit: DistanceUnit;
   paceUnit: PaceUnit;
+  profileRatingMode: "run" | "walk";
+  cachedProfile: unknown | null;
 
   // Gate & navigation redirect state
   authGate: AuthGateState;
@@ -139,6 +141,7 @@ export interface AppState {
   needsDraftRecovery: boolean;
   isOffline: boolean;
   homeStatus: HomeLoadStatus;
+  profileScrollToTopTick: number;
 
   // Actions
   enterGuestMode: () => void;
@@ -183,6 +186,9 @@ export interface AppState {
   setConsents: (consents: ConsentPreferences) => void;
   setAppleLinked: (linked: boolean) => void;
   setUnits: (distanceUnit: DistanceUnit, paceUnit: PaceUnit) => void;
+  setProfileRatingMode: (mode: "run" | "walk") => void;
+  setCachedProfile: (profile: unknown | null) => void;
+  triggerProfileScrollToTop: () => void;
   setPro: (isPro: boolean) => void;
   setOffline: (isOffline: boolean) => void;
   setHomeStatus: (status: HomeLoadStatus) => void;
@@ -236,6 +242,8 @@ export const useAppStore = create<AppState>()(
 
       distanceUnit: "km",
       paceUnit: "min/km",
+      profileRatingMode: "run",
+      cachedProfile: null,
 
       authGate: { visible: false, featureLabel: "" },
       pendingRedirect: null,
@@ -245,6 +253,7 @@ export const useAppStore = create<AppState>()(
       needsDraftRecovery: false,
       isOffline: false,
       homeStatus: "ready",
+      profileScrollToTopTick: 0,
 
       enterGuestMode: () =>
         set((state) => ({
@@ -488,6 +497,9 @@ export const useAppStore = create<AppState>()(
           userDisplayName: "",
           userEmail: "",
           isPro: false,
+          profileRatingMode: "run",
+          cachedProfile: null,
+          profileScrollToTopTick: 0,
           appleLinked: false,
           googleLinked: false,
           authGate: { visible: false, featureLabel: "" },
@@ -505,6 +517,10 @@ export const useAppStore = create<AppState>()(
       setAppleLinked: (appleLinked) => set({ appleLinked }),
 
       setUnits: (distanceUnit, paceUnit) => set({ distanceUnit, paceUnit }),
+      setProfileRatingMode: (profileRatingMode) => set({ profileRatingMode }),
+      setCachedProfile: (cachedProfile) => set({ cachedProfile }),
+      triggerProfileScrollToTop: () =>
+        set((state) => ({ profileScrollToTopTick: state.profileScrollToTopTick + 1 })),
       setPro: (isPro) => set({ isPro }),
       setOffline: (isOffline) => set({ isOffline }),
       setHomeStatus: (homeStatus) => set({ homeStatus }),
@@ -571,6 +587,8 @@ export const useAppStore = create<AppState>()(
         consents: state.consents,
         distanceUnit: state.distanceUnit,
         paceUnit: state.paceUnit,
+        profileRatingMode: state.profileRatingMode,
+        cachedProfile: state.cachedProfile,
         pendingRedirect: state.pendingRedirect,
       }),
       onRehydrateStorage: () => (state) => {

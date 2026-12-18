@@ -79,7 +79,12 @@ export const DEV_ROUTES_PATH = "/(showcase)/dev-routes" as const;
 export interface RouteParamMap {
   [ROUTES.homeDashboard]: { mode?: "guest" };
   [ROUTES.levelsMap]: { dataset?: "mock14" | "mock8" };
-  [ROUTES.competitiveProfile]: { mode?: "guest" };
+  [ROUTES.competitiveProfile]: {
+    mode?: "guest";
+    dataset?: "pro" | "new" | "areaOff" | "topTier";
+    from?: string;
+  };
+  [ROUTES.leaderboardsAreaRank]: { scope?: string };
   [ROUTES.activityDetailSplits]: {
     id?: string;
     type?: ActivityType;
