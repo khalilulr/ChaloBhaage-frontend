@@ -28,7 +28,11 @@ const KEEP_AWAKE_TAG = "chalobhaage-live-run";
 export default function LiveRunScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const params = useLocalSearchParams<{ resume?: string }>();
+  const params = useLocalSearchParams<{
+    resume?: string;
+    levelId?: string;
+    levelOrder?: string;
+  }>();
 
   const isGuestMode = useAppStore((s) => s.isGuestMode);
   const startOrUpdateActiveRun = useAppStore((s) => s.startOrUpdateActiveRun);
@@ -461,7 +465,7 @@ export default function LiveRunScreen() {
           >
             <MaterialIcons name="directions-run" size={14} color={COLORS.onPrimary} />
             <TelemetryText variant="labelSm" color={COLORS.onPrimary} style={{ fontWeight: "700" }}>
-              RUN
+              {params.levelOrder ? `RUN · LVL ${params.levelOrder}` : "RUN"}
             </TelemetryText>
           </View>
         </View>

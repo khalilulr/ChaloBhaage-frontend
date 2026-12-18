@@ -1,5 +1,5 @@
-import React, { useCallback } from "react";
-import { useWindowDimensions, View } from "react-native";
+import React, { useCallback, useEffect, useRef } from "react";
+import { BackHandler, useWindowDimensions, View } from "react-native";
 import {
   BottomSheetBackdrop,
   BottomSheetModal,
@@ -31,9 +31,28 @@ export function AppBottomSheet({
 }: AppBottomSheetProps) {
   const { height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
+  const isPresentedRef = useRef(false);
+
+  useEffect(() => {
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (isPresentedRef.current) {
+        sheetRef.current?.dismiss();
+        return true;
+      }
+      return false;
+    });
+    return () => sub.remove();
+  }, [sheetRef]);
+
   const renderBackdrop = useCallback(
     (props: BottomSheetBackdropProps) => (
-      <BottomSheetBackdrop {...props} appearsOnIndex={0} disappearsOnIndex={-1} opacity={0.8} />
+      <BottomSheetBackdrop
+        {...props}
+        appearsOnIndex={0}
+        disappearsOnIndex={-1}
+        pressBehavior="close"
+        opacity={0.8}
+      />
     ),
     []
   );
@@ -45,7 +64,13 @@ export function AppBottomSheet({
       enableDynamicSizing={enableDynamicSizing}
       maxDynamicContentSize={Math.round(height * 0.88)}
       enablePanDownToClose
-      onDismiss={onDismiss}
+      onChange={(index) => {
+        isPresentedRef.current = index >= 0;
+      }}
+      onDismiss={() => {
+        isPresentedRef.current = false;
+        onDismiss?.();
+      }}
       backdropComponent={renderBackdrop}
       backgroundStyle={{
         backgroundColor: COLORS.elevated,

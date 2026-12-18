@@ -15,6 +15,9 @@ export type {
 export { homeService } from "./home";
 export type { HomeDashboardPayload, HomeDashboardService, HomeLevelNode } from "./home";
 
+export { createMockLevelsService, levelsService } from "./levels";
+export type { LevelsService } from "./levels";
+
 export {
   deriveActivityTitle,
   deriveInitials,

@@ -1,7 +1,8 @@
 import "@/global.css";
 
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { DarkTheme, ThemeProvider, Stack } from "expo-router";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import * as SplashScreen from "expo-splash-screen";
 import * as WebBrowser from "expo-web-browser";
 import { StatusBar } from "expo-status-bar";
@@ -39,6 +40,17 @@ const KINETIC_VOLT_NAV_THEME = {
 };
 
 export default function RootLayout() {
+  const [queryClient] = useState(
+    () =>
+      new QueryClient({
+        defaultOptions: {
+          queries: {
+            retry: 1,
+            staleTime: 15_000,
+          },
+        },
+      })
+  );
   const [fontsLoaded, fontError] = useFonts({
     BarlowCondensed_700Bold,
     BarlowCondensed_800ExtraBold,
@@ -60,29 +72,31 @@ export default function RootLayout() {
 
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: COLORS.canvas }}>
-      <ThemeProvider value={KINETIC_VOLT_NAV_THEME}>
-        <BottomSheetModalProvider>
-          <StatusBar style="light" />
-          <Stack
-            screenOptions={{
-              headerShown: false,
-              contentStyle: { backgroundColor: COLORS.canvas },
-              animation: "slide_from_right",
-            }}
-          >
-            <Stack.Screen name="index" />
-            <Stack.Screen name="(auth)" />
-            <Stack.Screen name="(onboarding)" />
-            <Stack.Screen name="(tabs)" />
-            <Stack.Screen name="(tracking)" options={{ gestureEnabled: false }} />
-            <Stack.Screen name="(modals)" options={{ presentation: "modal" }} />
-            <Stack.Screen name="(showcase)" />
-          </Stack>
-          <StartActivitySheet />
-          <AuthGateSheet />
-          <UpgradeNudgeSheet />
-        </BottomSheetModalProvider>
-      </ThemeProvider>
+      <QueryClientProvider client={queryClient}>
+        <ThemeProvider value={KINETIC_VOLT_NAV_THEME}>
+          <BottomSheetModalProvider>
+            <StatusBar style="light" />
+            <Stack
+              screenOptions={{
+                headerShown: false,
+                contentStyle: { backgroundColor: COLORS.canvas },
+                animation: "slide_from_right",
+              }}
+            >
+              <Stack.Screen name="index" />
+              <Stack.Screen name="(auth)" />
+              <Stack.Screen name="(onboarding)" />
+              <Stack.Screen name="(tabs)" />
+              <Stack.Screen name="(tracking)" options={{ gestureEnabled: false }} />
+              <Stack.Screen name="(modals)" options={{ presentation: "modal" }} />
+              <Stack.Screen name="(showcase)" />
+            </Stack>
+            <StartActivitySheet />
+            <AuthGateSheet />
+            <UpgradeNudgeSheet />
+          </BottomSheetModalProvider>
+        </ThemeProvider>
+      </QueryClientProvider>
     </GestureHandlerRootView>
   );
 }

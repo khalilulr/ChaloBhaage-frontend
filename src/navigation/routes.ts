@@ -78,6 +78,7 @@ export const DEV_ROUTES_PATH = "/(showcase)/dev-routes" as const;
 
 export interface RouteParamMap {
   [ROUTES.homeDashboard]: { mode?: "guest" };
+  [ROUTES.levelsMap]: { dataset?: "mock14" | "mock8" };
   [ROUTES.competitiveProfile]: { mode?: "guest" };
   [ROUTES.activityDetailSplits]: {
     id?: string;
@@ -85,7 +86,13 @@ export interface RouteParamMap {
     from?: "history" | "finish";
     status?: "verified" | "review" | "verifying" | "rejected";
   };
-  [ROUTES.liveRunTracking]: { resume?: string };
+  [ROUTES.liveRunTracking]: { resume?: string; levelId?: string; levelOrder?: string };
+  [ROUTES.celebrationLevelCleared]: {
+    clearedOrder?: string;
+    nextOrder?: string;
+    rewardCoins?: string;
+    currency?: string;
+  };
   [ROUTES.runSummary]: { id?: string };
   [ROUTES.badges]: { mode?: "edit" };
   [ROUTES.raceArenaHub]: { code?: string };
