@@ -51,6 +51,11 @@ function ChaloBhaageTabBar({ state }: TabBarRenderProps) {
     }
 
     const meta = GATED_TAB_SEGMENTS[tabName];
+    if (tabName === "profile" && activeRouteName === "profile") {
+      useAppStore.getState().triggerProfileScrollToTop();
+      return;
+    }
+
     guard(meta.label, () => router.navigate(meta.route as Href), { pathname: meta.route });
   };
 
@@ -175,6 +180,7 @@ export default function TabsLayout() {
   return (
     <View style={{ flex: 1, backgroundColor: COLORS.canvas }}>
       <Tabs
+        backBehavior="history"
         tabBar={(props) => <ChaloBhaageTabBar {...props} />}
         screenOptions={{
           headerShown: false,

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Linking, Pressable, Switch, View } from "react-native";
 import { useRouter } from "expo-router";
 import * as Notifications from "expo-notifications";
+import { useQueryClient } from "@tanstack/react-query";
 import { MaterialIcons } from "@expo/vector-icons";
 import {
   Badge,
@@ -20,10 +21,13 @@ import { COLORS, SPACING } from "@/theme/tokens";
 
 export default function SettingsScreen() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { isGuest } = useRequireAuth();
 
   const userDisplayName = useAppStore((s) => s.userDisplayName);
   const userEmail = useAppStore((s) => s.userEmail);
+  const consents = useAppStore((s) => s.consents);
+  const setConsents = useAppStore((s) => s.setConsents);
   const guestData = useAppStore((s) => s.guestData);
   const distanceUnit = useAppStore((s) => s.distanceUnit);
   const paceUnit = useAppStore((s) => s.paceUnit);
@@ -63,6 +67,18 @@ export default function SettingsScreen() {
       setUnits("mi", "min/mi");
     } else {
       setUnits("km", "min/km");
+    }
+    void queryClient.invalidateQueries({ queryKey: ["profile"] });
+  };
+
+  const handleToggleAreaRanksConsent = async (enabled: boolean) => {
+    const prev = consents;
+    setConsents({ ...consents, area: enabled });
+    try {
+      await authService.updateProfile({ consents: { area_ranks: enabled } });
+      void queryClient.invalidateQueries({ queryKey: ["profile"] });
+    } catch {
+      setConsents(prev);
     }
   };
 
@@ -216,6 +232,41 @@ export default function SettingsScreen() {
               thumbColor={COLORS.textPrimary}
             />
           </View>
+
+          {!isGuest ? (
+            <View
+              style={{
+                minHeight: 56,
+                paddingHorizontal: SPACING.md,
+                paddingVertical: SPACING.sm,
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+                borderTopWidth: 1,
+                borderTopColor: COLORS.borderSubtle,
+              }}
+            >
+              <View style={{ flexDirection: "row", alignItems: "center", gap: SPACING.gap, flex: 1 }}>
+                <MaterialIcons name="leaderboard" size={20} color={COLORS.cyan} />
+                <View style={{ flex: 1 }}>
+                  <TelemetryText variant="bodyMd" color={COLORS.textPrimary}>
+                    Area Ranks Leaderboard
+                  </TelemetryText>
+                  <TelemetryText variant="bodySm" color={COLORS.textSecondary}>
+                    Uses approximate area only, never exact location
+                  </TelemetryText>
+                </View>
+              </View>
+              <Switch
+                value={consents.area}
+                onValueChange={(val) => {
+                  void handleToggleAreaRanksConsent(val);
+                }}
+                trackColor={{ false: COLORS.borderSubtle, true: COLORS.cyan }}
+                thumbColor={COLORS.textPrimary}
+              />
+            </View>
+          ) : null}
         </Card>
       </View>
 

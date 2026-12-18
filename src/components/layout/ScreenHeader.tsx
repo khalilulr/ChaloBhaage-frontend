@@ -2,6 +2,7 @@ import React from "react";
 import { View } from "react-native";
 import { useRouter } from "expo-router";
 import { MaterialIcons } from "@expo/vector-icons";
+import { ROUTES } from "@/navigation/routes";
 import { COLORS, SPACING } from "@/theme/tokens";
 import { Button } from "../ui/Button";
 import { TelemetryText } from "../ui/TelemetryText";
@@ -33,7 +34,9 @@ export function ScreenHeader({
     }
     if (router.canGoBack()) {
       router.back();
+      return;
     }
+    router.replace(ROUTES.homeDashboard);
   };
 
   return (
