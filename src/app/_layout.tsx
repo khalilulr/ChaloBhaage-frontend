@@ -20,6 +20,7 @@ import {
   PlusJakartaSans_700Bold,
 } from "@expo-google-fonts/plus-jakarta-sans";
 import { AuthGateSheet, StartActivitySheet, UpgradeNudgeSheet } from "@/components";
+import { ApiError } from "@/services/apiClient";
 import { COLORS } from "@/theme/tokens";
 
 WebBrowser.maybeCompleteAuthSession();
@@ -45,7 +46,15 @@ export default function RootLayout() {
       new QueryClient({
         defaultOptions: {
           queries: {
-            retry: 1,
+            retry: (failureCount, error) => {
+              if (
+                error instanceof ApiError &&
+                (error.status === 401 || error.status === 403 || error.status === 429)
+              ) {
+                return false;
+              }
+              return failureCount < 1;
+            },
             staleTime: 15_000,
           },
         },

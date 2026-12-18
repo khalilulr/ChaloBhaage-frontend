@@ -1,8 +1,8 @@
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useMemo, useRef, useState } from "react";
 import { Pressable, RefreshControl, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { MaterialIcons } from "@expo/vector-icons";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Badge,
   Button,
@@ -31,6 +31,7 @@ function getBadgeStyle(status: ActivitySummary["status"]) {
 
 export default function HistoryScreen() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { isGuest, isAuthenticated, guard } = useRequireAuth();
 
   const guestData = useAppStore((s) => s.guestData);
@@ -39,6 +40,7 @@ export default function HistoryScreen() {
   const [filter, setFilter] = useState<FilterOption>("all");
   const isSignedIn = isAuthenticated && !isGuest;
   const weekStartIso = useMemo(() => getStartOfCurrentWeekIso(), []);
+  const hasMountedRef = useRef(false);
 
   const activitiesQuery = useInfiniteQuery({
     queryKey: ["activities", "list", filter],
@@ -68,17 +70,19 @@ export default function HistoryScreen() {
 
   const refetchAll = useCallback(() => {
     if (!isSignedIn) return;
-    void activitiesQuery.refetch();
-    void summaryQuery.refetch();
-    void pendingQuery.refetch();
-  }, [activitiesQuery, isSignedIn, pendingQuery, summaryQuery]);
+    void queryClient.invalidateQueries({ queryKey: ["activities"] });
+  }, [isSignedIn, queryClient]);
 
   useFocusEffect(
     useCallback(() => {
-      if (isSignedIn) {
-        refetchAll();
+      if (!hasMountedRef.current) {
+        hasMountedRef.current = true;
+        return;
       }
-    }, [isSignedIn, refetchAll])
+      if (isSignedIn) {
+        void queryClient.invalidateQueries({ queryKey: ["activities"] });
+      }
+    }, [isSignedIn, queryClient])
   );
 
   const { backendActivities, polylinesById } = useMemo(() => {

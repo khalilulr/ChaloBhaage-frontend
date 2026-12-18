@@ -32,14 +32,18 @@ export function useLevels(datasetMode: LevelsDatasetMode = "live") {
     enabled: datasetMode !== "live" || isSignedIn,
   });
 
-  // Always refetch on focus so admin changes or verified run completions appear immediately.
-  const refetch = query.refetch;
+  // Refetch on subsequent tab focuses without duplicating the initial mount fetch.
+  const hasMountedRef = useRef(false);
   useFocusEffect(
     useCallback(() => {
-      if (datasetMode !== "live" || isSignedIn) {
-        void refetch();
+      if (!hasMountedRef.current) {
+        hasMountedRef.current = true;
+        return;
       }
-    }, [datasetMode, isSignedIn, refetch])
+      if (datasetMode !== "live" || isSignedIn) {
+        void queryClient.invalidateQueries({ queryKey });
+      }
+    }, [datasetMode, isSignedIn, queryClient, queryKey])
   );
 
   const viewModel = useMemo(
