@@ -28,7 +28,6 @@ export default function SettingsScreen() {
   const userDisplayName = useAppStore((s) => s.userDisplayName);
   const userEmail = useAppStore((s) => s.userEmail);
   const consents = useAppStore((s) => s.consents);
-  const setConsents = useAppStore((s) => s.setConsents);
   const guestData = useAppStore((s) => s.guestData);
   const distanceUnit = useAppStore((s) => s.distanceUnit);
   const paceUnit = useAppStore((s) => s.paceUnit);

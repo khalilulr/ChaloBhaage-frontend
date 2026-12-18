@@ -28,6 +28,19 @@ export function getGoogleOAuthPlatformStatus(): GoogleOAuthPlatformStatus {
   };
 
   if (Platform.OS === "web") {
+    const isSecureOrigin =
+      typeof window === "undefined" ||
+      (window.isSecureContext !== false && Boolean(globalThis.crypto?.subtle));
+
+    if (!isSecureOrigin) {
+      return {
+        configured: false,
+        config,
+        missingMessage:
+          "Google Sign-In on Web requires a secure origin (open http://localhost:8081 instead of a LAN IP, or use HTTPS). You can still sign in with Email below.",
+      };
+    }
+
     return {
       configured: Boolean(webClientId),
       config,
