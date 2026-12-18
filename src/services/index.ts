@@ -40,6 +40,9 @@ export type {
 export { createMockLevelsService, levelsService } from "./levels";
 export type { LevelsService } from "./levels";
 
+export { createMockProfileService, profileService } from "./profile";
+export type { ProfileFetchBundle, ProfileService } from "./profile";
+
 export {
   deriveActivityTitle,
   deriveInitials,
