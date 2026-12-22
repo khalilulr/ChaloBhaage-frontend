@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AppState, type AppStateStatus } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { STREAK_MOCK_DATASETS } from "@/mocks/streak";
@@ -10,8 +11,10 @@ import {
   buildGuestStreakData,
   formatLocaleStreakDate,
   generateIdempotencyUuid,
+  getDeviceTimezone,
   getMsUntilNextMidnightInTimezone,
   mapFreezeApiError,
+  shouldSyncStreakTimezone,
 } from "./streakLogic";
 import type { FreezeApplyResult, StreakData, StreakDatasetMode, StreakErrorCode } from "./types";
 
@@ -19,6 +22,105 @@ const STREAK_STALE_TIME_MS = 20_000;
 
 export function getStreakQueryKey(datasetMode: StreakDatasetMode) {
   return ["streak", datasetMode] as const;
+}
+
+/**
+ * Syncs the registered user's streak timezone via PATCH /v1/streak/timezone after login
+ * and on app resume, only when the device's IANA timezone differs from GET /v1/streak.
+ */
+export function useStreakTimezoneSync() {
+  const queryClient = useQueryClient();
+  const isAuthenticated = useAppStore((s) => s.isAuthenticated);
+  const isGuestMode = useAppStore((s) => s.isGuestMode);
+  const isOffline = useAppStore((s) => s.isOffline);
+  const setCachedStreak = useAppStore((s) => s.setCachedStreak);
+  const setStreakTimezoneNotice = useAppStore((s) => s.setStreakTimezoneNotice);
+
+  const isSignedIn = isAuthenticated && !isGuestMode;
+  const lastAttemptSigRef = useRef<string | null>(null);
+  const shownNoticeSigRef = useRef<string | null>(null);
+  const syncingRef = useRef(false);
+
+  const runSync = useCallback(
+    async (knownStreak?: StreakData | null) => {
+      if (!isSignedIn || isOffline || syncingRef.current) return;
+      const deviceTz = getDeviceTimezone();
+      if (!deviceTz) return;
+
+      syncingRef.current = true;
+      try {
+        const liveKey = getStreakQueryKey("live");
+        const streakData =
+          knownStreak ??
+          queryClient.getQueryData<StreakData>(liveKey) ??
+          (await queryClient.fetchQuery({
+            queryKey: liveKey,
+            staleTime: STREAK_STALE_TIME_MS,
+            queryFn: () => streakService.fetchStreak(),
+          }));
+
+        if (
+          !streakData ||
+          !shouldSyncStreakTimezone({
+            isSignedIn,
+            isOffline,
+            deviceTimezone: deviceTz,
+            serverTimezone: streakData.timezone,
+            lastAttemptSignature: lastAttemptSigRef.current,
+          })
+        ) {
+          return;
+        }
+
+        const sig = `${streakData.timezone}->${deviceTz}`;
+        lastAttemptSigRef.current = sig;
+
+        const updated = await streakService.updateTimezone(deviceTz);
+        queryClient.setQueryData<StreakData>(liveKey, updated);
+        setCachedStreak(updated);
+        void queryClient.invalidateQueries({ queryKey: ["streak"] });
+        void queryClient.invalidateQueries({ queryKey: ["profile"] });
+
+        if (shownNoticeSigRef.current !== sig) {
+          shownNoticeSigRef.current = sig;
+          setStreakTimezoneNotice(`Streak days now follow ${updated.timezone}`);
+        }
+      } catch {
+        // Silent failure: do not block login/resume if backend rejects or /v1/streak is unavailable.
+      } finally {
+        syncingRef.current = false;
+      }
+    },
+    [isOffline, isSignedIn, queryClient, setCachedStreak, setStreakTimezoneNotice]
+  );
+
+  // Trigger after login transitions to signed-in.
+  const prevSignedInRef = useRef(false);
+  useEffect(() => {
+    if (isSignedIn && !prevSignedInRef.current) {
+      prevSignedInRef.current = true;
+      void runSync();
+    } else if (!isSignedIn) {
+      prevSignedInRef.current = false;
+      lastAttemptSigRef.current = null;
+      shownNoticeSigRef.current = null;
+    }
+  }, [isSignedIn, runSync]);
+
+  // Trigger on app resume to foreground ("active").
+  useEffect(() => {
+    if (!isSignedIn) return;
+    let prevState: string = AppState.currentState ?? "active";
+    const sub = AppState.addEventListener("change", (nextState: AppStateStatus) => {
+      if (prevState !== "active" && nextState === "active") {
+        void runSync();
+      }
+      prevState = nextState;
+    });
+    return () => sub.remove();
+  }, [isSignedIn, runSync]);
+
+  return { checkAndSyncTimezone: runSync };
 }
 
 export function useStreak(datasetMode: StreakDatasetMode = "live") {
@@ -260,11 +362,14 @@ export function useUseFreeze(datasetMode: StreakDatasetMode = "live") {
     onError: (err) => {
       inFlightLockRef.current = false;
       const mapped = mapFreezeApiError(err);
-      if (mapped.code === "DATE_NOT_FREEZABLE") {
+      if (mapped.shouldRefetch) {
         void queryClient.invalidateQueries({ queryKey: ["streak"] });
       }
       setAttempt((prev) => ({
         ...prev,
+        idempotencyKey: mapped.shouldRegenerateKey
+          ? generateIdempotencyUuid()
+          : prev.idempotencyKey,
         errorCode: mapped.code,
         errorMessage: mapped.message,
         canRetrySameKey: mapped.retryWithSameKey,

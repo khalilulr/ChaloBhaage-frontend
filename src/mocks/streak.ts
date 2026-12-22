@@ -195,6 +195,7 @@ function dtoToCamel(dto: StreakResponseDto): StreakData {
     timezone: dto.timezone,
     today: dto.today,
     weekStartsOn: dto.week_starts_on ?? 1,
+    calendarLeadingOffsetDays: dto.calendar_leading_offset_days ?? null,
     emptyStateCopy: dto.empty_state
       ? {
           title: dto.empty_state.title ?? null,

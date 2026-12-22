@@ -6,6 +6,7 @@ import { ApiError, apiClient } from "./apiClient";
 export interface StreakService {
   fetchStreak(): Promise<StreakData>;
   applyFreeze(date: string, idempotencyKey: string): Promise<FreezeApplyResult>;
+  updateTimezone(timezone: string): Promise<StreakData>;
 }
 
 export const streakService: StreakService = {
@@ -30,6 +31,14 @@ export const streakService: StreakService = {
       body: { date },
     });
     return parseAndMapFreezeApplyDto(raw);
+  },
+
+  async updateTimezone(timezone: string): Promise<StreakData> {
+    const raw = await apiClient.request<unknown>("/v1/streak/timezone", {
+      method: "PATCH",
+      body: { timezone },
+    });
+    return parseAndMapStreakDto(raw);
   },
 };
 
@@ -104,6 +113,23 @@ export function createMockStreakService(
       state = applyFreezeToStreakData(state, applied);
       usedKeys.set(key, applied);
       return applied;
+    },
+
+    async updateTimezone(timezone: string): Promise<StreakData> {
+      state = {
+        ...state,
+        timezone,
+      };
+      return {
+        ...state,
+        week: { ...state.week },
+        calendar: state.calendar.map((d) => ({ ...d })),
+        freezes: {
+          ...state.freezes,
+          freezableDates: [...state.freezes.freezableDates],
+        },
+        legend: state.legend.map((l) => ({ ...l })),
+      };
     },
   };
 }

@@ -42,6 +42,7 @@ export const StreakResponseDtoSchema = z.object({
   timezone: z.string().min(1),
   today: z.string().min(8),
   week_starts_on: z.number().int().min(0).max(6).optional(),
+  calendar_leading_offset_days: z.number().int().min(0).max(6).optional().nullable(),
   empty_state: EmptyCopyDtoSchema,
   calendar: z.array(CalendarDayDtoSchema),
   freezes: FreezesDtoSchema,
@@ -85,6 +86,7 @@ export function parseAndMapStreakDto(raw: unknown): StreakData {
     timezone: dto.timezone,
     today: dto.today,
     weekStartsOn: dto.week_starts_on ?? 1,
+    calendarLeadingOffsetDays: dto.calendar_leading_offset_days ?? null,
     emptyStateCopy: dto.empty_state
       ? {
           title: dto.empty_state.title ?? null,

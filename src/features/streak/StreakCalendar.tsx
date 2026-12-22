@@ -11,6 +11,7 @@ export interface StreakCalendarProps {
   calendar: StreakCalendarDay[];
   timezone: string;
   weekStartsOn: number;
+  calendarLeadingOffsetDays?: number | null;
   legend: StreakLegendItem[];
   onPressFreezableDay?: (day: StreakCalendarDay) => void;
 }
@@ -19,11 +20,15 @@ export function StreakCalendar({
   calendar,
   timezone,
   weekStartsOn,
+  calendarLeadingOffsetDays,
   legend,
   onPressFreezableDay,
 }: StreakCalendarProps) {
   const weekdayHeaders = useMemo(() => getLocaleWeekdayHeaders(weekStartsOn), [weekStartsOn]);
-  const rows = useMemo(() => buildCalendarRows(calendar, weekStartsOn), [calendar, weekStartsOn]);
+  const rows = useMemo(
+    () => buildCalendarRows(calendar, weekStartsOn, calendarLeadingOffsetDays),
+    [calendar, calendarLeadingOffsetDays, weekStartsOn]
+  );
 
   const legendLabelByStatus = useMemo(() => {
     const map = new Map<string, string>();

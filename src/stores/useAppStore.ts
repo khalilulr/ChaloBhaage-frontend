@@ -143,6 +143,7 @@ export interface AppState {
   isOffline: boolean;
   homeStatus: HomeLoadStatus;
   profileScrollToTopTick: number;
+  streakTimezoneNotice: string | null;
 
   // Actions
   enterGuestMode: () => void;
@@ -191,6 +192,7 @@ export interface AppState {
   setCachedProfile: (profile: unknown | null) => void;
   setCachedStreak: (streak: unknown | null) => void;
   triggerProfileScrollToTop: () => void;
+  setStreakTimezoneNotice: (notice: string | null) => void;
   setPro: (isPro: boolean) => void;
   setOffline: (isOffline: boolean) => void;
   setHomeStatus: (status: HomeLoadStatus) => void;
@@ -257,6 +259,7 @@ export const useAppStore = create<AppState>()(
       isOffline: false,
       homeStatus: "ready",
       profileScrollToTopTick: 0,
+      streakTimezoneNotice: null,
 
       enterGuestMode: () =>
         set((state) => ({
@@ -504,6 +507,7 @@ export const useAppStore = create<AppState>()(
           cachedProfile: null,
           cachedStreak: null,
           profileScrollToTopTick: 0,
+          streakTimezoneNotice: null,
           appleLinked: false,
           googleLinked: false,
           authGate: { visible: false, featureLabel: "" },
@@ -526,6 +530,7 @@ export const useAppStore = create<AppState>()(
       setCachedStreak: (cachedStreak) => set({ cachedStreak }),
       triggerProfileScrollToTop: () =>
         set((state) => ({ profileScrollToTopTick: state.profileScrollToTopTick + 1 })),
+      setStreakTimezoneNotice: (streakTimezoneNotice) => set({ streakTimezoneNotice }),
       setPro: (isPro) => set({ isPro }),
       setOffline: (isOffline) => set({ isOffline }),
       setHomeStatus: (homeStatus) => set({ homeStatus }),

@@ -189,7 +189,8 @@ export function getLocaleWeekdayHeaders(weekStartsOn = 1, locale?: string): Week
 
 export function buildCalendarRows(
   calendar: StreakCalendarDay[],
-  weekStartsOn = 1
+  weekStartsOn = 1,
+  calendarLeadingOffsetDays?: number | null
 ): (StreakCalendarDay | null)[][] {
   if (!calendar || calendar.length === 0) {
     return [];
@@ -197,7 +198,13 @@ export function buildCalendarRows(
 
   const normalizedStart = ((weekStartsOn % 7) + 7) % 7;
   const firstWeekday = getIsoWeekday(calendar[0].date);
-  const leadingEmpty = (firstWeekday - normalizedStart + 7) % 7;
+  const leadingEmpty =
+    typeof calendarLeadingOffsetDays === "number" &&
+    Number.isInteger(calendarLeadingOffsetDays) &&
+    calendarLeadingOffsetDays >= 0 &&
+    calendarLeadingOffsetDays <= 6
+      ? calendarLeadingOffsetDays
+      : (firstWeekday - normalizedStart + 7) % 7;
 
   const flat: (StreakCalendarDay | null)[] = [];
   for (let i = 0; i < leadingEmpty; i += 1) {
@@ -249,11 +256,15 @@ export function applyFreezeToStreakData(
   };
 }
 
-export function mapFreezeApiError(error: unknown): {
+export interface MappedFreezeError {
   code: StreakErrorCode;
   message: string;
   retryWithSameKey: boolean;
-} {
+  shouldRegenerateKey: boolean;
+  shouldRefetch: boolean;
+}
+
+export function mapFreezeApiError(error: unknown): MappedFreezeError {
   const candidate = error as {
     code?: string;
     status?: number;
@@ -263,22 +274,65 @@ export function mapFreezeApiError(error: unknown): {
 
   const code = typeof candidate?.code === "string" ? candidate.code.toUpperCase() : "";
   const status = typeof candidate?.status === "number" ? candidate.status : 0;
-  const message =
-    typeof candidate?.message === "string" && candidate.message.trim()
-      ? candidate.message.trim()
-      : "Could not apply streak freeze. Please try again.";
+  const rawMessage = typeof candidate?.message === "string" ? candidate.message.trim() : "";
+  const message = rawMessage || "Could not apply streak freeze. Please try again.";
 
   if (code === "NO_FREEZES_AVAILABLE") {
-    return { code: "NO_FREEZES_AVAILABLE", message, retryWithSameKey: false };
+    return {
+      code: "NO_FREEZES_AVAILABLE",
+      message,
+      retryWithSameKey: false,
+      shouldRegenerateKey: false,
+      shouldRefetch: false,
+    };
   }
   if (code === "DATE_NOT_FREEZABLE") {
-    return { code: "DATE_NOT_FREEZABLE", message, retryWithSameKey: false };
+    return {
+      code: "DATE_NOT_FREEZABLE",
+      message,
+      retryWithSameKey: false,
+      shouldRegenerateKey: false,
+      shouldRefetch: true,
+    };
   }
   if (code === "ACCOUNT_REQUIRED" || status === 401 || status === 403) {
-    return { code: "ACCOUNT_REQUIRED", message, retryWithSameKey: false };
+    return {
+      code: "ACCOUNT_REQUIRED",
+      message,
+      retryWithSameKey: false,
+      shouldRegenerateKey: false,
+      shouldRefetch: false,
+    };
+  }
+  if (code === "IDEMPOTENCY_CONFLICT" || status === 409) {
+    return {
+      code: "IDEMPOTENCY_CONFLICT",
+      message:
+        rawMessage ||
+        "This freeze request conflicted with a prior attempt. Calendar has been refreshed.",
+      retryWithSameKey: false,
+      shouldRegenerateKey: true,
+      shouldRefetch: true,
+    };
   }
   if (code === "IDEMPOTENCY_KEY_REQUIRED") {
-    return { code: "IDEMPOTENCY_KEY_REQUIRED", message, retryWithSameKey: true };
+    return {
+      code: "IDEMPOTENCY_KEY_REQUIRED",
+      message,
+      retryWithSameKey: true,
+      shouldRegenerateKey: false,
+      shouldRefetch: false,
+    };
+  }
+  if (code === "SERVICE_UNAVAILABLE" || status === 503) {
+    return {
+      code: "SERVICE_UNAVAILABLE",
+      message:
+        rawMessage || "Streak service is temporarily unavailable. Tap Try again to retry safely.",
+      retryWithSameKey: true,
+      shouldRegenerateKey: false,
+      shouldRefetch: false,
+    };
   }
   if (
     status === 0 ||
@@ -290,9 +344,47 @@ export function mapFreezeApiError(error: unknown): {
       code: "NETWORK_ERROR",
       message: "Connection issue while applying freeze. Tap Try again to retry safely.",
       retryWithSameKey: true,
+      shouldRegenerateKey: false,
+      shouldRefetch: false,
     };
   }
-  return { code: "UNKNOWN_ERROR", message, retryWithSameKey: false };
+  return {
+    code: "UNKNOWN_ERROR",
+    message,
+    retryWithSameKey: false,
+    shouldRegenerateKey: false,
+    shouldRefetch: false,
+  };
+}
+
+export function getDeviceTimezone(): string | null {
+  try {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    return typeof tz === "string" && tz.trim().length > 0 ? tz.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+export function shouldSyncStreakTimezone(params: {
+  isSignedIn: boolean;
+  isOffline: boolean;
+  deviceTimezone: string | null;
+  serverTimezone: string | null | undefined;
+  lastAttemptSignature?: string | null;
+}): boolean {
+  const { isSignedIn, isOffline, deviceTimezone, serverTimezone, lastAttemptSignature } = params;
+  if (!isSignedIn || isOffline || !deviceTimezone || !serverTimezone) {
+    return false;
+  }
+  if (deviceTimezone === serverTimezone) {
+    return false;
+  }
+  const signature = `${serverTimezone}->${deviceTimezone}`;
+  if (lastAttemptSignature === signature) {
+    return false;
+  }
+  return true;
 }
 
 export function getMsUntilNextMidnightInTimezone(timezone: string, now: Date = new Date()): number {
@@ -415,6 +507,7 @@ export function buildGuestStreakData(
     timezone,
     today,
     weekStartsOn: 1,
+    calendarLeadingOffsetDays: null,
     emptyStateCopy: null,
     calendar,
     freezes: {

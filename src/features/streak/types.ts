@@ -11,6 +11,8 @@ export type StreakErrorCode =
   | "DATE_NOT_FREEZABLE"
   | "ACCOUNT_REQUIRED"
   | "IDEMPOTENCY_KEY_REQUIRED"
+  | "IDEMPOTENCY_CONFLICT"
+  | "SERVICE_UNAVAILABLE"
   | "NETWORK_ERROR"
   | "UNKNOWN_ERROR";
 
@@ -52,6 +54,7 @@ export interface StreakData {
   timezone: string;
   today: string;
   weekStartsOn: number;
+  calendarLeadingOffsetDays: number | null;
   emptyStateCopy: StreakEmptyCopy | null;
   calendar: StreakCalendarDay[];
   freezes: StreakFreezes;

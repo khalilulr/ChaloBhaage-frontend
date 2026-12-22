@@ -20,6 +20,7 @@ import {
   PlusJakartaSans_700Bold,
 } from "@expo-google-fonts/plus-jakarta-sans";
 import { AuthGateSheet, StartActivitySheet, UpgradeNudgeSheet } from "@/components";
+import { StreakTimezoneNoticeHost } from "@/features/streak/StreakTimezoneNotice";
 import { ApiError } from "@/services/apiClient";
 import { COLORS } from "@/theme/tokens";
 
@@ -103,6 +104,7 @@ export default function RootLayout() {
             <StartActivitySheet />
             <AuthGateSheet />
             <UpgradeNudgeSheet />
+            <StreakTimezoneNoticeHost />
           </BottomSheetModalProvider>
         </ThemeProvider>
       </QueryClientProvider>

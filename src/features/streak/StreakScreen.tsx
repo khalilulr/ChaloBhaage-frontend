@@ -262,6 +262,7 @@ export function StreakScreen() {
               calendar={streak.calendar}
               timezone={streak.timezone}
               weekStartsOn={streak.weekStartsOn}
+              calendarLeadingOffsetDays={streak.calendarLeadingOffsetDays}
               legend={streak.legend}
               onPressFreezableDay={handleCalendarDayPress}
             />
