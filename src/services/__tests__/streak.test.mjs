@@ -15,6 +15,7 @@ import {
   getMsUntilNextMidnightInTimezone,
   getStreakStatusVisual,
   mapFreezeApiError,
+  shouldSyncStreakTimezone,
 } from "../../features/streak/streakLogic.ts";
 import {
   MOCK_STREAK_12_WITH_MISSED_DTO,
@@ -242,4 +243,101 @@ test("Streak UI components contain no mock imports, FreezeSheet prevents closing
   parseAndMapStreakDto(MOCK_STREAK_THREE_FREEZABLE_DTO);
   parseAndMapStreakDto(MOCK_STREAK_ZERO_FREEZES_MISSED_DTO);
   parseAndMapStreakDto(MOCK_STREAK_NEW_USER_DTO);
+});
+
+test("calendar_leading_offset_days overrides weekday padding and falls back when omitted", () => {
+  const dtoWithOffset = {
+    ...MOCK_STREAK_12_WITH_MISSED_DTO,
+    calendar: [
+      { date: "2026-12-18", status: "active" },
+      { date: "2026-12-19", status: "today_pending" },
+    ],
+    calendar_leading_offset_days: 2,
+  };
+  const parsed = parseAndMapStreakDto(dtoWithOffset);
+  assert.equal(parsed.calendarLeadingOffsetDays, 2);
+
+  const overriddenRows = buildCalendarRows(
+    parsed.calendar,
+    parsed.weekStartsOn,
+    parsed.calendarLeadingOffsetDays
+  );
+  assert.equal(overriddenRows[0][0], null);
+  assert.equal(overriddenRows[0][1], null);
+  assert.equal(overriddenRows[0][2]?.date, "2026-12-18");
+
+  // Falls back to Friday offset (4) when omitted
+  const fallbackRows = buildCalendarRows(parsed.calendar, parsed.weekStartsOn, null);
+  assert.equal(fallbackRows[0][3], null);
+  assert.equal(fallbackRows[0][4]?.date, "2026-12-18");
+});
+
+test("handles 409 IDEMPOTENCY_CONFLICT (new key + refetch) and 503 SERVICE_UNAVAILABLE (same key)", () => {
+  const conflict = mapFreezeApiError({
+    status: 409,
+    code: "IDEMPOTENCY_CONFLICT",
+    message: "Idempotency key reused with a different date",
+  });
+  assert.equal(conflict.code, "IDEMPOTENCY_CONFLICT");
+  assert.equal(conflict.shouldRegenerateKey, true);
+  assert.equal(conflict.shouldRefetch, true);
+  assert.equal(conflict.retryWithSameKey, false);
+
+  const unavailable = mapFreezeApiError({
+    status: 503,
+    code: "SERVICE_UNAVAILABLE",
+    message: "Upstream progression busy",
+  });
+  assert.equal(unavailable.code, "SERVICE_UNAVAILABLE");
+  assert.equal(unavailable.retryWithSameKey, true);
+  assert.equal(unavailable.shouldRegenerateKey, false);
+});
+
+test("shouldSyncStreakTimezone only fires for signed-in online users with a mismatched timezone", () => {
+  assert.equal(
+    shouldSyncStreakTimezone({
+      isSignedIn: false,
+      isOffline: false,
+      deviceTimezone: "Asia/Kolkata",
+      serverTimezone: "UTC",
+    }),
+    false
+  );
+  assert.equal(
+    shouldSyncStreakTimezone({
+      isSignedIn: true,
+      isOffline: true,
+      deviceTimezone: "Asia/Kolkata",
+      serverTimezone: "UTC",
+    }),
+    false
+  );
+  assert.equal(
+    shouldSyncStreakTimezone({
+      isSignedIn: true,
+      isOffline: false,
+      deviceTimezone: "Asia/Kolkata",
+      serverTimezone: "Asia/Kolkata",
+    }),
+    false
+  );
+  assert.equal(
+    shouldSyncStreakTimezone({
+      isSignedIn: true,
+      isOffline: false,
+      deviceTimezone: "Asia/Kolkata",
+      serverTimezone: "UTC",
+    }),
+    true
+  );
+  assert.equal(
+    shouldSyncStreakTimezone({
+      isSignedIn: true,
+      isOffline: false,
+      deviceTimezone: "Asia/Kolkata",
+      serverTimezone: "UTC",
+      lastAttemptSignature: "UTC->Asia/Kolkata",
+    }),
+    false
+  );
 });
