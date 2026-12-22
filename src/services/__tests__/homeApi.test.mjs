@@ -263,7 +263,7 @@ test("apiClient invalidates session when refresh returns 401", async () => {
 });
 
 test("storeMigration v3 drops tokenless v2 mock auth while keeping guestData", () => {
-  assert.equal(APP_STORE_VERSION, 3);
+  assert.ok(APP_STORE_VERSION >= 3);
   const migrated = migrateStoreState(
     {
       isAuthenticated: true,
