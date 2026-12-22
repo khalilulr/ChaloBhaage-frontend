@@ -17,6 +17,7 @@ export interface AppBottomSheetProps {
   title?: string;
   snapPoints?: (string | number)[];
   enableDynamicSizing?: boolean;
+  preventClose?: boolean;
   onDismiss?: () => void;
   children: React.ReactNode;
 }
@@ -26,6 +27,7 @@ export function AppBottomSheet({
   title,
   snapPoints,
   enableDynamicSizing = true,
+  preventClose = false,
   onDismiss,
   children,
 }: AppBottomSheetProps) {
@@ -36,13 +38,16 @@ export function AppBottomSheet({
   useEffect(() => {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
       if (isPresentedRef.current) {
+        if (preventClose) {
+          return true;
+        }
         sheetRef.current?.dismiss();
         return true;
       }
       return false;
     });
     return () => sub.remove();
-  }, [sheetRef]);
+  }, [preventClose, sheetRef]);
 
   const renderBackdrop = useCallback(
     (props: BottomSheetBackdropProps) => (
@@ -50,11 +55,11 @@ export function AppBottomSheet({
         {...props}
         appearsOnIndex={0}
         disappearsOnIndex={-1}
-        pressBehavior="close"
+        pressBehavior={preventClose ? "none" : "close"}
         opacity={0.8}
       />
     ),
-    []
+    [preventClose]
   );
 
   return (
@@ -63,7 +68,9 @@ export function AppBottomSheet({
       snapPoints={snapPoints}
       enableDynamicSizing={enableDynamicSizing}
       maxDynamicContentSize={Math.round(height * 0.88)}
-      enablePanDownToClose
+      enablePanDownToClose={!preventClose}
+      enableHandlePanningGesture={!preventClose}
+      enableContentPanningGesture={!preventClose}
       onChange={(index) => {
         isPresentedRef.current = index >= 0;
       }}
@@ -108,8 +115,13 @@ export function AppBottomSheet({
             </TelemetryText>
             <Button
               variant="icon"
+              disabled={preventClose}
               accessibilityLabel={`Close ${title}`}
-              onPress={() => sheetRef.current?.dismiss()}
+              onPress={() => {
+                if (!preventClose) {
+                  sheetRef.current?.dismiss();
+                }
+              }}
               leftIcon={<MaterialIcons name="close" size={20} color={COLORS.textSecondary} />}
             />
           </View>

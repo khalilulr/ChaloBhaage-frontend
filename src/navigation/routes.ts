@@ -102,6 +102,15 @@ export interface RouteParamMap {
   };
   [ROUTES.runSummary]: { id?: string };
   [ROUTES.badges]: { mode?: "edit" };
+  [ROUTES.streak]: {
+    dataset?: "streak12Missed" | "newUser" | "zeroFreezesMissed" | "threeFreezable" | "guest";
+    from?: string;
+  };
+  [ROUTES.wallet]: {
+    tab?: "wallet" | "shop";
+    item?: string;
+    from?: string;
+  };
   [ROUTES.raceArenaHub]: { code?: string };
   [ROUTES.raceLobby]: { role?: RaceRole };
   [ROUTES.createShareCard]: { type?: "run" | "walk" | "treadmill" | "race" };

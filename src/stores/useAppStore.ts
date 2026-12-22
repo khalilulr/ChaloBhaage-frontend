@@ -130,6 +130,7 @@ export interface AppState {
   paceUnit: PaceUnit;
   profileRatingMode: "run" | "walk";
   cachedProfile: unknown | null;
+  cachedStreak: unknown | null;
 
   // Gate & navigation redirect state
   authGate: AuthGateState;
@@ -188,6 +189,7 @@ export interface AppState {
   setUnits: (distanceUnit: DistanceUnit, paceUnit: PaceUnit) => void;
   setProfileRatingMode: (mode: "run" | "walk") => void;
   setCachedProfile: (profile: unknown | null) => void;
+  setCachedStreak: (streak: unknown | null) => void;
   triggerProfileScrollToTop: () => void;
   setPro: (isPro: boolean) => void;
   setOffline: (isOffline: boolean) => void;
@@ -244,6 +246,7 @@ export const useAppStore = create<AppState>()(
       paceUnit: "min/km",
       profileRatingMode: "run",
       cachedProfile: null,
+      cachedStreak: null,
 
       authGate: { visible: false, featureLabel: "" },
       pendingRedirect: null,
@@ -499,6 +502,7 @@ export const useAppStore = create<AppState>()(
           isPro: false,
           profileRatingMode: "run",
           cachedProfile: null,
+          cachedStreak: null,
           profileScrollToTopTick: 0,
           appleLinked: false,
           googleLinked: false,
@@ -519,6 +523,7 @@ export const useAppStore = create<AppState>()(
       setUnits: (distanceUnit, paceUnit) => set({ distanceUnit, paceUnit }),
       setProfileRatingMode: (profileRatingMode) => set({ profileRatingMode }),
       setCachedProfile: (cachedProfile) => set({ cachedProfile }),
+      setCachedStreak: (cachedStreak) => set({ cachedStreak }),
       triggerProfileScrollToTop: () =>
         set((state) => ({ profileScrollToTopTick: state.profileScrollToTopTick + 1 })),
       setPro: (isPro) => set({ isPro }),
@@ -589,6 +594,7 @@ export const useAppStore = create<AppState>()(
         paceUnit: state.paceUnit,
         profileRatingMode: state.profileRatingMode,
         cachedProfile: state.cachedProfile,
+        cachedStreak: state.cachedStreak,
         pendingRedirect: state.pendingRedirect,
       }),
       onRehydrateStorage: () => (state) => {
