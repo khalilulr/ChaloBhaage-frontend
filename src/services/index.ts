@@ -43,6 +43,9 @@ export type { LevelsService } from "./levels";
 export { createMockProfileService, profileService } from "./profile";
 export type { ProfileFetchBundle, ProfileService } from "./profile";
 
+export { createMockStreakService, streakService } from "./streak";
+export type { StreakService } from "./streak";
+
 export {
   deriveActivityTitle,
   deriveInitials,

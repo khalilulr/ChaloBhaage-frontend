@@ -3,3 +3,4 @@ export * from "./activities";
 export * from "./levels";
 export * from "./races";
 export * from "./profile";
+export * from "./streak";
