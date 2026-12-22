@@ -50,6 +50,14 @@ export { createMockWalletService, walletService } from "./wallet";
 export type { MockWalletDatasetBundle, WalletService } from "./wallet";
 
 export {
+  createMockRaceService,
+  raceService,
+  resolveRaceBearerToken,
+  resolveRoomWsUrl,
+} from "./race";
+export type { MockRaceDatasetBundle, RaceService } from "./race";
+
+export {
   deriveActivityTitle,
   deriveInitials,
   formatBestPace,
