@@ -80,26 +80,30 @@ export function WalletScreen() {
   const purchase = usePurchaseItem(datasetMode);
   const equip = useEquipItem(datasetMode);
 
-  const invalidateStreakIfNeeded = useCallback(() => {
+  const invalidateOriginatingQueries = useCallback(() => {
     if (params.from === "streak") {
       void queryClient.invalidateQueries({ queryKey: ["streak"] });
+    }
+    if (params.from === "share") {
+      void queryClient.invalidateQueries({ queryKey: ["owned"] });
+      void queryClient.invalidateQueries({ queryKey: ["shop"] });
     }
   }, [params.from, queryClient]);
 
   useEffect(() => {
     return () => {
-      invalidateStreakIfNeeded();
+      invalidateOriginatingQueries();
     };
-  }, [invalidateStreakIfNeeded]);
+  }, [invalidateOriginatingQueries]);
 
   const handleBack = useCallback(() => {
-    invalidateStreakIfNeeded();
+    invalidateOriginatingQueries();
     if (router.canGoBack()) {
       router.back();
       return;
     }
     router.replace(ROUTES.homeDashboard);
-  }, [invalidateStreakIfNeeded, router]);
+  }, [invalidateOriginatingQueries, router]);
 
   useFocusEffect(
     useCallback(() => {
@@ -108,7 +112,7 @@ export function WalletScreen() {
           return false;
         }
         if (!router.canGoBack()) {
-          invalidateStreakIfNeeded();
+          invalidateOriginatingQueries();
           router.replace(ROUTES.homeDashboard);
           return true;
         }
@@ -117,7 +121,7 @@ export function WalletScreen() {
       return () => sub.remove();
     }, [
       heldSheetVisible,
-      invalidateStreakIfNeeded,
+      invalidateOriginatingQueries,
       proOnlyModalItem,
       purchase.attempt.item,
       router,
