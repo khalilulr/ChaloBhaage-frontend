@@ -46,6 +46,9 @@ export type { ProfileFetchBundle, ProfileService } from "./profile";
 export { createMockStreakService, streakService } from "./streak";
 export type { StreakService } from "./streak";
 
+export { createMockWalletService, walletService } from "./wallet";
+export type { MockWalletDatasetBundle, WalletService } from "./wallet";
+
 export {
   deriveActivityTitle,
   deriveInitials,
