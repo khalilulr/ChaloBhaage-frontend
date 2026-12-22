@@ -57,6 +57,9 @@ export {
 } from "./race";
 export type { MockRaceDatasetBundle, RaceService } from "./race";
 
+export { createMockShareService, shareService } from "./share";
+export type { MockShareDatasetBundle, ShareService } from "./share";
+
 export {
   deriveActivityTitle,
   deriveInitials,
