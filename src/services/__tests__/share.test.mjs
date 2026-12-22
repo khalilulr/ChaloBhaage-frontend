@@ -356,4 +356,15 @@ test("UI components contain zero direct @/mocks imports and deep link + create l
   const createScreen = fs.readFileSync(path.join(shareDir, "CreateShareCardScreen.tsx"), "utf8");
   assert.match(createScreen, /beforeRemove/);
   assert.match(createScreen, /hardwareBackPress/);
+  assert.match(createScreen, /hasFetchError/);
+
+  const listScreen = fs.readFileSync(path.join(shareDir, "ShareCardsScreen.tsx"), "utf8");
+  assert.match(listScreen, /hasUpstreamError/);
+  assert.match(listScreen, /ShareErrorCard/);
+
+  const profileScreen = fs.readFileSync(
+    path.join(root, "src/features/profile/ProfileScreen.tsx"),
+    "utf8"
+  );
+  assert.match(profileScreen, /Could not load your profile[\s\S]*UtilityRows/);
 });
