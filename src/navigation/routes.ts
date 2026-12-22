@@ -107,9 +107,10 @@ export interface RouteParamMap {
     from?: string;
   };
   [ROUTES.wallet]: {
-    tab?: "wallet" | "shop";
+    tab?: "shop" | "ledger" | "owned" | "wallet";
     item?: string;
     from?: string;
+    dataset?: "heldMany" | "newUser" | "nonPro" | "insufficient" | "guest";
   };
   [ROUTES.raceArenaHub]: { code?: string };
   [ROUTES.raceLobby]: { role?: RaceRole };

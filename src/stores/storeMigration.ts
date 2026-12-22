@@ -60,6 +60,7 @@ export interface PersistedAppSlice {
   profileRatingMode: "run" | "walk";
   cachedProfile: unknown | null;
   cachedStreak: unknown | null;
+  cachedWallet: unknown | null;
   pendingRedirect: { pathname: string; params?: Record<string, string> } | null;
 }
 
@@ -209,5 +210,7 @@ export function migrateStoreState(
       raw.cachedProfile && typeof raw.cachedProfile === "object" ? raw.cachedProfile : null,
     cachedStreak:
       raw.cachedStreak && typeof raw.cachedStreak === "object" ? raw.cachedStreak : null,
+    cachedWallet:
+      raw.cachedWallet && typeof raw.cachedWallet === "object" ? raw.cachedWallet : null,
   };
 }

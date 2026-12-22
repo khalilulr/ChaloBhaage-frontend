@@ -131,6 +131,7 @@ export interface AppState {
   profileRatingMode: "run" | "walk";
   cachedProfile: unknown | null;
   cachedStreak: unknown | null;
+  cachedWallet: unknown | null;
 
   // Gate & navigation redirect state
   authGate: AuthGateState;
@@ -191,6 +192,7 @@ export interface AppState {
   setProfileRatingMode: (mode: "run" | "walk") => void;
   setCachedProfile: (profile: unknown | null) => void;
   setCachedStreak: (streak: unknown | null) => void;
+  setCachedWallet: (wallet: unknown | null) => void;
   triggerProfileScrollToTop: () => void;
   setStreakTimezoneNotice: (notice: string | null) => void;
   setPro: (isPro: boolean) => void;
@@ -249,6 +251,7 @@ export const useAppStore = create<AppState>()(
       profileRatingMode: "run",
       cachedProfile: null,
       cachedStreak: null,
+      cachedWallet: null,
 
       authGate: { visible: false, featureLabel: "" },
       pendingRedirect: null,
@@ -506,6 +509,7 @@ export const useAppStore = create<AppState>()(
           profileRatingMode: "run",
           cachedProfile: null,
           cachedStreak: null,
+          cachedWallet: null,
           profileScrollToTopTick: 0,
           streakTimezoneNotice: null,
           appleLinked: false,
@@ -528,6 +532,7 @@ export const useAppStore = create<AppState>()(
       setProfileRatingMode: (profileRatingMode) => set({ profileRatingMode }),
       setCachedProfile: (cachedProfile) => set({ cachedProfile }),
       setCachedStreak: (cachedStreak) => set({ cachedStreak }),
+      setCachedWallet: (cachedWallet) => set({ cachedWallet }),
       triggerProfileScrollToTop: () =>
         set((state) => ({ profileScrollToTopTick: state.profileScrollToTopTick + 1 })),
       setStreakTimezoneNotice: (streakTimezoneNotice) => set({ streakTimezoneNotice }),
@@ -600,6 +605,7 @@ export const useAppStore = create<AppState>()(
         profileRatingMode: state.profileRatingMode,
         cachedProfile: state.cachedProfile,
         cachedStreak: state.cachedStreak,
+        cachedWallet: state.cachedWallet,
         pendingRedirect: state.pendingRedirect,
       }),
       onRehydrateStorage: () => (state) => {
