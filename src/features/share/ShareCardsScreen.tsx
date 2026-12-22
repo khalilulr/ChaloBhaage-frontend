@@ -14,7 +14,7 @@ import { ShareErrorCard } from "./ShareErrorCard";
 import { ShareCardsListSkeleton } from "./ShareSkeletons";
 import { SHARE_STRINGS } from "./strings";
 import type { ShareCardItem, ShareDatasetMode } from "./types";
-import { useRevokeShareCard, useShareCards } from "./useShare";
+import { useRevokeShareCard, useShareCards, useShareConfig } from "./useShare";
 
 function resolveDatasetMode(raw?: string): ShareDatasetMode {
   if (
@@ -40,8 +40,14 @@ export function ShareCardsScreen() {
   const openAuthGate = useAppStore((s) => s.openAuthGate);
 
   const cardsQuery = useShareCards(datasetMode, { includeExpiredOrDisabled: true });
+  const configQuery = useShareConfig(datasetMode);
   const revokeMutation = useRevokeShareCard(datasetMode);
   const [revokeTarget, setRevokeTarget] = useState<ShareCardItem | null>(null);
+  const hasUpstreamError = cardsQuery.hasFetchError || configQuery.hasFetchError;
+  const upstreamErrorMessage =
+    cardsQuery.error?.message ??
+    configQuery.error?.message ??
+    "Please check your connection and try again.";
 
   const handleBack = useCallback(() => {
     if (router.canGoBack()) {
@@ -131,43 +137,56 @@ export function ShareCardsScreen() {
           gap: SPACING.md,
         }}
         ListHeaderComponent={
-          cardsQuery.isShowingOfflineCache ? (
-            <View
-              accessibilityRole="alert"
-              style={{
-                flexDirection: "row",
-                alignItems: "center",
-                gap: SPACING.sm,
-                padding: SPACING.sm,
-                borderRadius: RADII.md,
-                backgroundColor: COLORS.surface,
-                borderWidth: 1,
-                borderColor: COLORS.warning,
-              }}
-            >
-              <MaterialIcons name="cloud-off" size={18} color={COLORS.warning} />
-              <View style={{ flex: 1 }}>
-                <TelemetryText
-                  style={{
-                    fontFamily: "PlusJakartaSans_600SemiBold",
-                    fontSize: 13,
-                    color: COLORS.warning,
-                  }}
-                >
-                  {SHARE_STRINGS.offlineBanner}
-                </TelemetryText>
-                <TelemetryText
-                  style={{
-                    fontFamily: "PlusJakartaSans_500Medium",
-                    fontSize: 13,
-                    color: COLORS.textSecondary,
-                  }}
-                >
-                  {SHARE_STRINGS.offlineActionReason}
-                </TelemetryText>
+          <View style={{ gap: SPACING.sm }}>
+            {cardsQuery.isShowingOfflineCache ? (
+              <View
+                accessibilityRole="alert"
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: SPACING.sm,
+                  padding: SPACING.sm,
+                  borderRadius: RADII.md,
+                  backgroundColor: COLORS.surface,
+                  borderWidth: 1,
+                  borderColor: COLORS.warning,
+                }}
+              >
+                <MaterialIcons name="cloud-off" size={18} color={COLORS.warning} />
+                <View style={{ flex: 1 }}>
+                  <TelemetryText
+                    style={{
+                      fontFamily: "PlusJakartaSans_600SemiBold",
+                      fontSize: 13,
+                      color: COLORS.warning,
+                    }}
+                  >
+                    {SHARE_STRINGS.offlineBanner}
+                  </TelemetryText>
+                  <TelemetryText
+                    style={{
+                      fontFamily: "PlusJakartaSans_500Medium",
+                      fontSize: 13,
+                      color: COLORS.textSecondary,
+                    }}
+                  >
+                    {SHARE_STRINGS.offlineActionReason}
+                  </TelemetryText>
+                </View>
               </View>
-            </View>
-          ) : undefined
+            ) : null}
+
+            {hasUpstreamError && cardsQuery.items.length > 0 ? (
+              <ShareErrorCard
+                title={SHARE_STRINGS.listErrorTitle}
+                message={upstreamErrorMessage}
+                onRetry={() => {
+                  void cardsQuery.refetch();
+                  void configQuery.refetch();
+                }}
+              />
+            ) : null}
+          </View>
         }
         renderItem={({ item }) => (
           <ShareCardRow
@@ -182,13 +201,16 @@ export function ShareCardsScreen() {
         ListEmptyComponent={
           cardsQuery.isGuest ? (
             <ShareEmptyState isGuest onSignInPress={handleGuestSignIn} />
-          ) : cardsQuery.isLoading ? (
+          ) : cardsQuery.isLoading || (configQuery.isLoading && !cardsQuery.hasFetchError) ? (
             <ShareCardsListSkeleton />
-          ) : cardsQuery.isError ? (
+          ) : hasUpstreamError ? (
             <ShareErrorCard
               title={SHARE_STRINGS.listErrorTitle}
-              message={cardsQuery.error?.message}
-              onRetry={() => void cardsQuery.refetch()}
+              message={upstreamErrorMessage}
+              onRetry={() => {
+                void cardsQuery.refetch();
+                void configQuery.refetch();
+              }}
             />
           ) : (
             <ShareEmptyState isGuest={false} />

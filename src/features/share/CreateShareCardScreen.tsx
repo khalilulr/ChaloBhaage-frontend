@@ -186,7 +186,9 @@ export function CreateShareCardScreen() {
 
   const isLoading = configQuery.isLoading || eligibilityQuery.isLoading;
   const hasLoadError =
-    (configQuery.isError && !config) || (eligibilityQuery.isError && !eligibility);
+    configQuery.hasFetchError ||
+    eligibilityQuery.isError ||
+    (!isLoading && !eligibilityQuery.isGuest && (!config || !eligibility));
 
   const createDisabled =
     Boolean(activeResultCard) ||
@@ -297,11 +299,14 @@ export function CreateShareCardScreen() {
             message={
               eligibilityQuery.error?.message ??
               configQuery.error?.message ??
-              "Please check your connection and retry."
+              (eligibilityQuery.isOffline
+                ? "You are offline. Reconnect and tap Retry."
+                : "Please check your connection and retry.")
             }
             onRetry={() => {
               void configQuery.refetch();
               void eligibilityQuery.refetch();
+              void ownedQuery.refetch();
             }}
           />
         ) : (

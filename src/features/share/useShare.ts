@@ -107,6 +107,7 @@ export function useShareConfig(datasetMode: ShareDatasetMode = "live") {
     data,
     isLoading: enabled && query.isLoading && !data,
     isError: enabled && query.isError && !data,
+    hasFetchError: enabled && query.isError,
     error: query.error ?? null,
     refetch: query.refetch,
   };
@@ -245,6 +246,7 @@ export function useShareCards(
     hasNextPage: Boolean(query.hasNextPage),
     isFetchNextPageError: query.isFetchNextPageError,
     isError: enabled && query.isError && !hasData,
+    hasFetchError: enabled && query.isError,
     error: query.error ?? null,
     fetchNextPage: query.fetchNextPage,
     refetch: query.refetch,
