@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, RefreshControl, View } from "react-native";
 import { useRouter, useSegments } from "expo-router";
 import { MaterialIcons } from "@expo/vector-icons";
@@ -16,6 +16,7 @@ import { useRequireAuth } from "@/hooks/useRequireAuth";
 import { buildHref, ROUTES } from "@/navigation/routes";
 import { formatDurationMMSS } from "@/services";
 import { ApiError } from "@/services/apiClient";
+import { buildGuestStreakData } from "@/features/streak/streakLogic";
 import { homeService, type HomeDashboardPayload } from "@/services/home";
 import { useAppStore } from "@/stores/useAppStore";
 import { COLORS, RADII, SPACING } from "@/theme/tokens";
@@ -162,10 +163,13 @@ export default function HomeDashboardScreen() {
   const levelNodes = effectivePayload?.levelNodes ?? [];
   const userStats = effectivePayload?.user ?? null;
 
+  const guestStreakDays = useMemo(
+    () => buildGuestStreakData(guestData.runs).currentStreakDays,
+    [guestData.runs]
+  );
+
   const handleOpenStreak = () => {
-    guard("your Streak", () => router.push(ROUTES.streak), {
-      pathname: ROUTES.streak,
-    });
+    router.push(ROUTES.streak);
   };
 
   const handleOpenWallet = () => {
@@ -304,7 +308,9 @@ export default function HomeDashboardScreen() {
           {/* Streak Pill */}
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={isGuest ? "Streak locked — sign in" : "View streak"}
+            accessibilityLabel={
+              isGuest ? `View streak (${guestStreakDays} days on this device)` : "View streak"
+            }
             onPress={handleOpenStreak}
             style={{
               minHeight: 44,
@@ -318,17 +324,9 @@ export default function HomeDashboardScreen() {
               gap: SPACING.xs,
             }}
           >
-            <MaterialIcons
-              name={isGuest ? "lock" : "local-fire-department"}
-              size={16}
-              color={isGuest ? COLORS.textSecondary : COLORS.pulseOrange}
-            />
-            <TelemetryText
-              variant="labelSm"
-              color={isGuest ? COLORS.textSecondary : COLORS.pulseOrange}
-              tabular
-            >
-              {isGuest || !userStats ? "—" : String(userStats.streakDays)}
+            <MaterialIcons name="local-fire-department" size={16} color={COLORS.pulseOrange} />
+            <TelemetryText variant="labelSm" color={COLORS.pulseOrange} tabular>
+              {isGuest ? String(guestStreakDays) : userStats ? String(userStats.streakDays) : "—"}
             </TelemetryText>
           </Pressable>
 

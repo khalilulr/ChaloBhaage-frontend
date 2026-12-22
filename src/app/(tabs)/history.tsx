@@ -191,6 +191,29 @@ export default function HistoryScreen() {
         </TelemetryText>
         <View style={{ flexDirection: "row", alignItems: "center", gap: SPACING.xs }}>
           {isGuest ? <Badge variant="warning" label="LOCAL ONLY" /> : null}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="View streak"
+            onPress={() => router.push(ROUTES.streak)}
+            style={{
+              minHeight: 44,
+              minWidth: 44,
+              paddingHorizontal: SPACING.gap,
+              borderRadius: RADII.full,
+              backgroundColor: COLORS.elevated,
+              borderWidth: 1,
+              borderColor: COLORS.borderSubtle,
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 4,
+            }}
+          >
+            <MaterialIcons name="local-fire-department" size={16} color={COLORS.pulseOrange} />
+            <TelemetryText variant="labelSm" color={COLORS.pulseOrange}>
+              Streak
+            </TelemetryText>
+          </Pressable>
           <Button
             variant="icon"
             accessibilityLabel="Refresh history"
