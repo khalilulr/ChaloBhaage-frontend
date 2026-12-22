@@ -7,7 +7,13 @@ import type {
   PaceUnit,
 } from "../types/domain";
 
-export const APP_STORE_VERSION = 3;
+export const APP_STORE_VERSION = 4;
+
+export interface ActiveRaceSession {
+  roomId: string;
+  code?: string | null;
+  guestToken?: string | null;
+}
 
 export function createDeviceId(): string {
   const rand = Math.random().toString(36).slice(2, 12);
@@ -61,6 +67,8 @@ export interface PersistedAppSlice {
   cachedProfile: unknown | null;
   cachedStreak: unknown | null;
   cachedWallet: unknown | null;
+  cachedRoomConfig: unknown | null;
+  activeRaceSession: ActiveRaceSession | null;
   pendingRedirect: { pathname: string; params?: Record<string, string> } | null;
 }
 
@@ -212,5 +220,26 @@ export function migrateStoreState(
       raw.cachedStreak && typeof raw.cachedStreak === "object" ? raw.cachedStreak : null,
     cachedWallet:
       raw.cachedWallet && typeof raw.cachedWallet === "object" ? raw.cachedWallet : null,
+    cachedRoomConfig:
+      raw.cachedRoomConfig && typeof raw.cachedRoomConfig === "object"
+        ? raw.cachedRoomConfig
+        : null,
+    activeRaceSession:
+      raw.activeRaceSession &&
+      typeof raw.activeRaceSession === "object" &&
+      typeof (raw.activeRaceSession as Partial<ActiveRaceSession>).roomId === "string" &&
+      Boolean((raw.activeRaceSession as Partial<ActiveRaceSession>).roomId)
+        ? {
+            roomId: (raw.activeRaceSession as ActiveRaceSession).roomId,
+            code:
+              typeof (raw.activeRaceSession as Partial<ActiveRaceSession>).code === "string"
+                ? (raw.activeRaceSession as Partial<ActiveRaceSession>).code
+                : null,
+            guestToken:
+              typeof (raw.activeRaceSession as Partial<ActiveRaceSession>).guestToken === "string"
+                ? (raw.activeRaceSession as Partial<ActiveRaceSession>).guestToken
+                : null,
+          }
+        : null,
   };
 }

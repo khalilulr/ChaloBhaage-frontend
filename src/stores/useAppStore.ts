@@ -9,6 +9,7 @@ import {
   createDeviceId,
   EMPTY_GUEST_DATA_SLICE,
   migrateStoreState,
+  type ActiveRaceSession,
   type GuestDataSlice,
   type UpgradeNudgeSlice,
 } from "./storeMigration";
@@ -132,6 +133,8 @@ export interface AppState {
   cachedProfile: unknown | null;
   cachedStreak: unknown | null;
   cachedWallet: unknown | null;
+  cachedRoomConfig: unknown | null;
+  activeRaceSession: ActiveRaceSession | null;
 
   // Gate & navigation redirect state
   authGate: AuthGateState;
@@ -193,6 +196,8 @@ export interface AppState {
   setCachedProfile: (profile: unknown | null) => void;
   setCachedStreak: (streak: unknown | null) => void;
   setCachedWallet: (wallet: unknown | null) => void;
+  setCachedRoomConfig: (config: unknown | null) => void;
+  setActiveRaceSession: (session: ActiveRaceSession | null) => void;
   triggerProfileScrollToTop: () => void;
   setStreakTimezoneNotice: (notice: string | null) => void;
   setPro: (isPro: boolean) => void;
@@ -252,6 +257,8 @@ export const useAppStore = create<AppState>()(
       cachedProfile: null,
       cachedStreak: null,
       cachedWallet: null,
+      cachedRoomConfig: null,
+      activeRaceSession: null,
 
       authGate: { visible: false, featureLabel: "" },
       pendingRedirect: null,
@@ -510,6 +517,8 @@ export const useAppStore = create<AppState>()(
           cachedProfile: null,
           cachedStreak: null,
           cachedWallet: null,
+          cachedRoomConfig: null,
+          activeRaceSession: null,
           profileScrollToTopTick: 0,
           streakTimezoneNotice: null,
           appleLinked: false,
@@ -533,6 +542,8 @@ export const useAppStore = create<AppState>()(
       setCachedProfile: (cachedProfile) => set({ cachedProfile }),
       setCachedStreak: (cachedStreak) => set({ cachedStreak }),
       setCachedWallet: (cachedWallet) => set({ cachedWallet }),
+      setCachedRoomConfig: (cachedRoomConfig) => set({ cachedRoomConfig }),
+      setActiveRaceSession: (activeRaceSession) => set({ activeRaceSession }),
       triggerProfileScrollToTop: () =>
         set((state) => ({ profileScrollToTopTick: state.profileScrollToTopTick + 1 })),
       setStreakTimezoneNotice: (streakTimezoneNotice) => set({ streakTimezoneNotice }),
@@ -606,6 +617,8 @@ export const useAppStore = create<AppState>()(
         cachedProfile: state.cachedProfile,
         cachedStreak: state.cachedStreak,
         cachedWallet: state.cachedWallet,
+        cachedRoomConfig: state.cachedRoomConfig,
+        activeRaceSession: state.activeRaceSession,
         pendingRedirect: state.pendingRedirect,
       }),
       onRehydrateStorage: () => (state) => {

@@ -112,8 +112,26 @@ export interface RouteParamMap {
     from?: string;
     dataset?: "heldMany" | "newUser" | "nonPro" | "insufficient" | "guest";
   };
-  [ROUTES.raceArenaHub]: { code?: string };
-  [ROUTES.raceLobby]: { role?: RaceRole };
+  [ROUTES.raceArenaHub]: {
+    code?: string;
+    dataset?: "hubRecent" | "found" | "full" | "locked" | "guest";
+  };
+  [ROUTES.createRaceRoom]: {
+    raceType?: string;
+    target?: string;
+    slots?: string;
+  };
+  [ROUTES.raceLobby]: {
+    roomId?: string;
+    code?: string;
+    role?: RaceRole;
+    dataset?: "host" | "member" | "guestResultsOnly";
+  };
+  [ROUTES.liveMultiplayerRace]: {
+    roomId?: string;
+    code?: string;
+    liveMode?: "live" | "results_only";
+  };
   [ROUTES.createShareCard]: { type?: "run" | "walk" | "treadmill" | "race" };
   [ROUTES.premiumPaywall]: { state?: "manage" | "upsell" };
 }
