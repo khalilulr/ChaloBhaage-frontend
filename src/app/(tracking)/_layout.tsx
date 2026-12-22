@@ -5,15 +5,12 @@ import { ROUTES } from "@/navigation/routes";
 import { useAppStore } from "@/stores/useAppStore";
 import { COLORS } from "@/theme/tokens";
 
-const GATED_TRACKING_SEGMENTS: Record<string, { label: string; route: string }> = {
-  "live-race": { label: "Live Multiplayer Race", route: ROUTES.liveMultiplayerRace },
-  "race-lobby": { label: "Race Lobby", route: ROUTES.raceLobby },
-};
+const GATED_TRACKING_SEGMENTS: Record<string, { label: string; route: string }> = {};
 
 /**
  * Full-screen tracking & race lobby stack.
  * Rule 4: NO bottom tab bar on tracking or race lobby screens.
- * Access Rule: Guests can access solo activities (`live-run`, `live-walk`, `live-treadmill`, `run-summary`); Lobby and Live Race require auth.
+ * Access Rule: Guests can access solo activities, join/wait in a results-only Race Lobby, and advance to Live Race.
  */
 export default function TrackingLayout() {
   const router = useRouter();
@@ -30,7 +27,9 @@ export default function TrackingLayout() {
     activeSegment === "live-run" ||
     activeSegment === "live-walk" ||
     activeSegment === "live-treadmill" ||
-    activeSegment === "run-summary";
+    activeSegment === "run-summary" ||
+    activeSegment === "race-lobby" ||
+    activeSegment === "live-race";
   const blockedGatedRoute =
     hasHydrated && inTrackingGroup && !isSignedIn && !isGuestAllowedTracking;
 

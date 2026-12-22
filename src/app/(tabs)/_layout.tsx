@@ -14,11 +14,9 @@ const GATED_TAB_SEGMENTS: Record<string, { label: string; route: string }> = {
   profile: { label: "your Competitive Profile", route: ROUTES.competitiveProfile },
   "appeal-status": { label: "Appeal Status", route: ROUTES.appealStatus },
   badges: { label: "Badges", route: ROUTES.badges },
-  "create-race": { label: "Create Race Room", route: ROUTES.createRaceRoom },
   leaderboards: { label: "Area Leaderboards", route: ROUTES.leaderboardsAreaRank },
   "share-cards": { label: "My Share Cards", route: ROUTES.myShareCards },
   "pending-uploads": { label: "Pending Uploads", route: ROUTES.pendingUploads },
-  "race-hub": { label: "Race Arena Hub", route: ROUTES.raceArenaHub },
   "race-results": { label: "Race Results", route: ROUTES.raceResultsPodium },
 };
 

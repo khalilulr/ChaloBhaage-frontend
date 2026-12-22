@@ -213,9 +213,7 @@ export default function HomeDashboardScreen() {
   };
 
   const handleOpenRaceRoom = () => {
-    guard("Race Room", () => router.push(ROUTES.raceArenaHub), {
-      pathname: ROUTES.raceArenaHub,
-    });
+    router.push(ROUTES.raceArenaHub);
   };
 
   const handleOpenPendingUploads = () => {

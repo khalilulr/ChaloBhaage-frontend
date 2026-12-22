@@ -3,7 +3,6 @@ import { BackHandler, Pressable, View } from "react-native";
 import { useRouter } from "expo-router";
 import type { BottomSheetModal } from "@gorhom/bottom-sheet";
 import { MaterialIcons } from "@expo/vector-icons";
-import { useRequireAuth } from "@/hooks/useRequireAuth";
 import { ROUTES } from "@/navigation/routes";
 import { useAppStore } from "@/stores/useAppStore";
 import { COLORS, RADII, SPACING } from "@/theme/tokens";
@@ -44,7 +43,9 @@ const OPTION_CONFIG: Record<ActivityType, OptionCopy> = {
 export function StartActivitySheet() {
   const router = useRouter();
   const sheetRef = useRef<BottomSheetModal>(null);
-  const { isGuest, guard } = useRequireAuth();
+  const isAuthenticated = useAppStore((s) => s.isAuthenticated);
+  const isGuestMode = useAppStore((s) => s.isGuestMode);
+  const isGuest = isGuestMode || !isAuthenticated;
   const isStartSheetOpen = useAppStore((s) => s.isStartSheetOpen);
   const closeStartSheet = useAppStore((s) => s.closeStartSheet);
   const currentLevelSummary = useAppStore((s) => s.currentLevelSummary);
@@ -82,14 +83,8 @@ export function StartActivitySheet() {
   };
 
   const handleLiveRacePress = () => {
-    guard(
-      "Live Race rooms",
-      () => {
-        closeStartSheet();
-        router.push(ROUTES.raceArenaHub);
-      },
-      { pathname: ROUTES.raceArenaHub }
-    );
+    closeStartSheet();
+    router.push(ROUTES.raceArenaHub);
   };
 
   const handleStartCta = () => {
@@ -270,11 +265,7 @@ export function StartActivitySheet() {
               </TelemetryText>
             </View>
           </View>
-          <MaterialIcons
-            name={isGuest ? "lock" : "chevron-right"}
-            size={20}
-            color={isGuest ? COLORS.textSecondary : COLORS.electricCyan}
-          />
+          <MaterialIcons name="chevron-right" size={20} color={COLORS.electricCyan} />
         </Pressable>
       </View>
 

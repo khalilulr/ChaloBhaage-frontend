@@ -1,6 +1,6 @@
 import React from "react";
-import { StubScreen } from "@/components/layout/StubScreen";
+import { CreateRoomScreen } from "@/features/race/CreateRoomScreen";
 
-export default function Screen() {
-  return <StubScreen routeKey="createRaceRoom" />;
+export default function CreateRaceRoute() {
+  return <CreateRoomScreen />;
 }
