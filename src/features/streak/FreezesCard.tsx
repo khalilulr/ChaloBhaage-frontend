@@ -134,11 +134,15 @@ export function FreezesCard({
             You have a missed day within the protection window.
           </TelemetryText>
           <Button
-            label={`Buy a freeze · ${price} coins`}
+            label={price !== null ? `Buy a freeze · ${price} coins` : "Buy a freeze in Wallet Shop"}
             variant="primary"
             fullWidth
             disabled={isOffline}
-            accessibilityLabel={`Buy a freeze for ${price} coins in Wallet Shop`}
+            accessibilityLabel={
+              price !== null
+                ? `Buy a freeze for ${price} coins in Wallet Shop`
+                : "Buy a freeze in Wallet Shop"
+            }
             onPress={onPressBuyFreeze}
           />
         </View>

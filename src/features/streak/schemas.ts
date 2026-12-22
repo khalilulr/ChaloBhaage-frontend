@@ -18,7 +18,7 @@ const FreezesDtoSchema = z.object({
   protect_window_days: z.number().int().min(0),
   freezable_dates: z.array(z.string()),
   shop_item_id: z.string().nullable().optional(),
-  price: z.number().min(0),
+  price: z.number().min(0).nullable().optional(),
 });
 
 const LegendItemDtoSchema = z.object({
@@ -104,7 +104,7 @@ export function parseAndMapStreakDto(raw: unknown): StreakData {
       protectWindowDays: dto.freezes.protect_window_days,
       freezableDates: [...dto.freezes.freezable_dates],
       shopItemId: dto.freezes.shop_item_id ?? null,
-      price: dto.freezes.price,
+      price: dto.freezes.price ?? null,
     },
     legend: dto.legend.map((item) => ({
       status: item.status,

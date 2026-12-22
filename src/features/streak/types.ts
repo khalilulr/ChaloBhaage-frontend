@@ -33,7 +33,7 @@ export interface StreakFreezes {
   protectWindowDays: number;
   freezableDates: string[];
   shopItemId: string | null;
-  price: number;
+  price: number | null;
 }
 
 export interface StreakLegendItem {

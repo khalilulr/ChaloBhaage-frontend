@@ -39,6 +39,12 @@ test("Zod schemas validate GET /v1/streak and POST /v1/streak/freeze and map sna
   assert.deepEqual(mapped.freezes.freezableDates, ["2026-12-18"]);
   assert.equal(mapped.calendar.find((d) => d.date === "2026-12-18")?.canFreeze, true);
 
+  const mappedNullPrice = parseAndMapStreakDto({
+    ...MOCK_STREAK_NEW_USER_DTO,
+    freezes: { ...MOCK_STREAK_NEW_USER_DTO.freezes, price: null },
+  });
+  assert.equal(mappedNullPrice.freezes.price, null);
+
   assert.throws(() => parseAndMapStreakDto({ bad: true }));
 
   const freezeResult = parseAndMapFreezeApplyDto({

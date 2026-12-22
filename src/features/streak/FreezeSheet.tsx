@@ -10,7 +10,7 @@ import type { StreakErrorCode } from "./types";
 export interface FreezeSheetProps {
   date: string | null;
   availableFreezes: number;
-  priceCoins: number;
+  priceCoins: number | null;
   isConfirming: boolean;
   errorCode: StreakErrorCode | null;
   errorMessage: string | null;
@@ -134,7 +134,11 @@ export function FreezeSheet({
 
               {errorCode === "NO_FREEZES_AVAILABLE" ? (
                 <Button
-                  label={`Buy a freeze · ${priceCoins} coins`}
+                  label={
+                    priceCoins !== null
+                      ? `Buy a freeze · ${priceCoins} coins`
+                      : "Buy a freeze in Wallet Shop"
+                  }
                   variant="primary"
                   fullWidth
                   onPress={() => {

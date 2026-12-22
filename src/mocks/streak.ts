@@ -213,7 +213,7 @@ function dtoToCamel(dto: StreakResponseDto): StreakData {
       protectWindowDays: dto.freezes.protect_window_days,
       freezableDates: [...dto.freezes.freezable_dates],
       shopItemId: dto.freezes.shop_item_id ?? null,
-      price: dto.freezes.price,
+      price: dto.freezes.price ?? null,
     },
     legend: dto.legend.map((l) => ({ status: l.status, label: l.label })),
   };
