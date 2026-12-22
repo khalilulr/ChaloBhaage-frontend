@@ -132,7 +132,33 @@ export interface RouteParamMap {
     code?: string;
     liveMode?: "live" | "results_only";
   };
-  [ROUTES.createShareCard]: { type?: "run" | "walk" | "treadmill" | "race" };
+  [ROUTES.myShareCards]: {
+    from?: string;
+    dataset?:
+      | "run"
+      | "race"
+      | "empty"
+      | "unverified"
+      | "unownedTheme"
+      | "themeNotOwnedError"
+      | "revoked"
+      | "guest";
+  };
+  [ROUTES.createShareCard]: {
+    activity_id?: string;
+    room_id?: string;
+    race_id?: string;
+    type?: "run" | "walk" | "treadmill" | "race";
+    dataset?:
+      | "run"
+      | "race"
+      | "empty"
+      | "unverified"
+      | "unownedTheme"
+      | "themeNotOwnedError"
+      | "revoked"
+      | "guest";
+  };
   [ROUTES.premiumPaywall]: { state?: "manage" | "upsell" };
 }
 

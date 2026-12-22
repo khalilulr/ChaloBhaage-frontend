@@ -134,6 +134,8 @@ export interface AppState {
   cachedStreak: unknown | null;
   cachedWallet: unknown | null;
   cachedRoomConfig: unknown | null;
+  cachedShareCards: unknown | null;
+  cachedShareConfig: unknown | null;
   activeRaceSession: ActiveRaceSession | null;
 
   // Gate & navigation redirect state
@@ -197,6 +199,8 @@ export interface AppState {
   setCachedStreak: (streak: unknown | null) => void;
   setCachedWallet: (wallet: unknown | null) => void;
   setCachedRoomConfig: (config: unknown | null) => void;
+  setCachedShareCards: (cards: unknown | null) => void;
+  setCachedShareConfig: (config: unknown | null) => void;
   setActiveRaceSession: (session: ActiveRaceSession | null) => void;
   triggerProfileScrollToTop: () => void;
   setStreakTimezoneNotice: (notice: string | null) => void;
@@ -258,6 +262,8 @@ export const useAppStore = create<AppState>()(
       cachedStreak: null,
       cachedWallet: null,
       cachedRoomConfig: null,
+      cachedShareCards: null,
+      cachedShareConfig: null,
       activeRaceSession: null,
 
       authGate: { visible: false, featureLabel: "" },
@@ -518,6 +524,8 @@ export const useAppStore = create<AppState>()(
           cachedStreak: null,
           cachedWallet: null,
           cachedRoomConfig: null,
+          cachedShareCards: null,
+          cachedShareConfig: null,
           activeRaceSession: null,
           profileScrollToTopTick: 0,
           streakTimezoneNotice: null,
@@ -543,6 +551,8 @@ export const useAppStore = create<AppState>()(
       setCachedStreak: (cachedStreak) => set({ cachedStreak }),
       setCachedWallet: (cachedWallet) => set({ cachedWallet }),
       setCachedRoomConfig: (cachedRoomConfig) => set({ cachedRoomConfig }),
+      setCachedShareCards: (cachedShareCards) => set({ cachedShareCards }),
+      setCachedShareConfig: (cachedShareConfig) => set({ cachedShareConfig }),
       setActiveRaceSession: (activeRaceSession) => set({ activeRaceSession }),
       triggerProfileScrollToTop: () =>
         set((state) => ({ profileScrollToTopTick: state.profileScrollToTopTick + 1 })),
@@ -618,6 +628,8 @@ export const useAppStore = create<AppState>()(
         cachedStreak: state.cachedStreak,
         cachedWallet: state.cachedWallet,
         cachedRoomConfig: state.cachedRoomConfig,
+        cachedShareCards: state.cachedShareCards,
+        cachedShareConfig: state.cachedShareConfig,
         activeRaceSession: state.activeRaceSession,
         pendingRedirect: state.pendingRedirect,
       }),

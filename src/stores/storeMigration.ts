@@ -7,7 +7,7 @@ import type {
   PaceUnit,
 } from "../types/domain";
 
-export const APP_STORE_VERSION = 4;
+export const APP_STORE_VERSION = 5;
 
 export interface ActiveRaceSession {
   roomId: string;
@@ -68,6 +68,8 @@ export interface PersistedAppSlice {
   cachedStreak: unknown | null;
   cachedWallet: unknown | null;
   cachedRoomConfig: unknown | null;
+  cachedShareCards: unknown | null;
+  cachedShareConfig: unknown | null;
   activeRaceSession: ActiveRaceSession | null;
   pendingRedirect: { pathname: string; params?: Record<string, string> } | null;
 }
@@ -223,6 +225,14 @@ export function migrateStoreState(
     cachedRoomConfig:
       raw.cachedRoomConfig && typeof raw.cachedRoomConfig === "object"
         ? raw.cachedRoomConfig
+        : null,
+    cachedShareCards:
+      raw.cachedShareCards && typeof raw.cachedShareCards === "object"
+        ? raw.cachedShareCards
+        : null,
+    cachedShareConfig:
+      raw.cachedShareConfig && typeof raw.cachedShareConfig === "object"
+        ? raw.cachedShareConfig
         : null,
     activeRaceSession:
       raw.activeRaceSession &&
