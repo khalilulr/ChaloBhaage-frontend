@@ -16,6 +16,7 @@ import { useRequireAuth } from "@/hooks/useRequireAuth";
 import { buildHref, ROUTES } from "@/navigation/routes";
 import { activitiesService } from "@/services/activities";
 import { getStartOfCurrentWeekIso } from "@/services/homeMapper";
+import { walletService } from "@/services/wallet";
 import { useAppStore } from "@/stores/useAppStore";
 import { COLORS, RADII, SPACING } from "@/theme/tokens";
 import type { ActivitySummary, ActivityType } from "@/types/domain";
@@ -66,6 +67,13 @@ export default function HistoryScreen() {
     queryKey: ["activities", "pendingCount"],
     enabled: isSignedIn,
     queryFn: () => activitiesService.getPendingCount(),
+  });
+
+  const walletQuery = useQuery({
+    queryKey: ["wallet", "live"],
+    enabled: isSignedIn,
+    staleTime: 20_000,
+    queryFn: () => walletService.fetchWallet(),
   });
 
   const refetchAll = useCallback(() => {
@@ -212,6 +220,37 @@ export default function HistoryScreen() {
             <MaterialIcons name="local-fire-department" size={16} color={COLORS.pulseOrange} />
             <TelemetryText variant="labelSm" color={COLORS.pulseOrange}>
               Streak
+            </TelemetryText>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={
+              isGuest
+                ? `Open wallet (${guestData.coins} coins)`
+                : `Open wallet (${walletQuery.data?.available ?? 0} coins)`
+            }
+            onPress={() => router.push(ROUTES.wallet)}
+            style={{
+              minHeight: 44,
+              minWidth: 44,
+              paddingHorizontal: SPACING.gap,
+              borderRadius: RADII.full,
+              backgroundColor: COLORS.elevated,
+              borderWidth: 1,
+              borderColor: COLORS.borderSubtle,
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 4,
+            }}
+          >
+            <MaterialIcons name="monetization-on" size={16} color={COLORS.royalGold} />
+            <TelemetryText variant="labelSm" color={COLORS.royalGold} tabular>
+              {isGuest
+                ? String(guestData.coins)
+                : walletQuery.data
+                  ? String(walletQuery.data.available)
+                  : "—"}
             </TelemetryText>
           </Pressable>
           <Button

@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, RefreshControl, View } from "react-native";
-import { useRouter, useSegments } from "expo-router";
+import { useFocusEffect, useRouter, useSegments } from "expo-router";
 import { MaterialIcons } from "@expo/vector-icons";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Badge,
   Button,
@@ -18,6 +19,7 @@ import { formatDurationMMSS } from "@/services";
 import { ApiError } from "@/services/apiClient";
 import { buildGuestStreakData } from "@/features/streak/streakLogic";
 import { homeService, type HomeDashboardPayload } from "@/services/home";
+import { walletService } from "@/services/wallet";
 import { useAppStore } from "@/stores/useAppStore";
 import { COLORS, RADII, SPACING } from "@/theme/tokens";
 import type { ActivitySummary } from "@/types/domain";
@@ -168,14 +170,34 @@ export default function HomeDashboardScreen() {
     [guestData.runs]
   );
 
+  const isSignedIn = isAuthenticated && !isGuest;
+  const queryClient = useQueryClient();
+  const homeWalletQuery = useQuery({
+    queryKey: ["wallet", "live"],
+    enabled: isSignedIn,
+    staleTime: 20_000,
+    queryFn: () => walletService.fetchWallet(),
+  });
+  const homeFocusMountedRef = useRef(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!homeFocusMountedRef.current) {
+        homeFocusMountedRef.current = true;
+        return;
+      }
+      if (isSignedIn) {
+        void queryClient.invalidateQueries({ queryKey: ["wallet", "live"] });
+      }
+    }, [isSignedIn, queryClient])
+  );
+
   const handleOpenStreak = () => {
     router.push(ROUTES.streak);
   };
 
   const handleOpenWallet = () => {
-    guard("your Wallet", () => router.push(ROUTES.wallet), {
-      pathname: ROUTES.wallet,
-    });
+    router.push(ROUTES.wallet);
   };
 
   const handleOpenLevels = () => {
@@ -333,7 +355,9 @@ export default function HomeDashboardScreen() {
           {/* Coin Pill */}
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={isGuest ? "Wallet locked — sign in" : "Open wallet"}
+            accessibilityLabel={
+              isGuest ? `Open wallet (${guestData.heldCoins} held coins)` : "Open wallet"
+            }
             onPress={handleOpenWallet}
             style={{
               minHeight: 44,
@@ -347,17 +371,15 @@ export default function HomeDashboardScreen() {
               gap: SPACING.xs,
             }}
           >
-            <MaterialIcons
-              name={isGuest ? "lock" : "monetization-on"}
-              size={16}
-              color={isGuest ? COLORS.textSecondary : COLORS.royalGold}
-            />
-            <TelemetryText
-              variant="labelSm"
-              color={isGuest ? COLORS.textSecondary : COLORS.royalGold}
-              tabular
-            >
-              {isGuest || !userStats ? "—" : String(userStats.coins)}
+            <MaterialIcons name="monetization-on" size={16} color={COLORS.royalGold} />
+            <TelemetryText variant="labelSm" color={COLORS.royalGold} tabular>
+              {isGuest
+                ? String(guestData.coins)
+                : homeWalletQuery.data
+                  ? String(homeWalletQuery.data.available)
+                  : userStats
+                    ? String(userStats.coins)
+                    : "—"}
             </TelemetryText>
           </Pressable>
         </View>

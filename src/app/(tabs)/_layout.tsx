@@ -20,7 +20,6 @@ const GATED_TAB_SEGMENTS: Record<string, { label: string; route: string }> = {
   "pending-uploads": { label: "Pending Uploads", route: ROUTES.pendingUploads },
   "race-hub": { label: "Race Arena Hub", route: ROUTES.raceArenaHub },
   "race-results": { label: "Race Results", route: ROUTES.raceResultsPodium },
-  wallet: { label: "your Wallet", route: ROUTES.wallet },
 };
 
 type TabBarRenderProps = Parameters<NonNullable<React.ComponentProps<typeof Tabs>["tabBar"]>>[0];

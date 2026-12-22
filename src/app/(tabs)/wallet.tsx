@@ -1,9 +1,6 @@
 import React from "react";
-import { useLocalSearchParams } from "expo-router";
-import { StubScreen } from "@/components/layout/StubScreen";
+import { WalletScreen } from "@/features/wallet/WalletScreen";
 
-export default function WalletStubScreen() {
-  const params = useLocalSearchParams<{ tab?: string; item?: string; from?: string }>();
-  const summary = Object.keys(params).length > 0 ? JSON.stringify(params) : undefined;
-  return <StubScreen routeKey="wallet" paramsSummary={summary} />;
+export default function WalletRouteScreen() {
+  return <WalletScreen />;
 }
