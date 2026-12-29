@@ -1,6 +1,5 @@
-import React from "react";
-import { StubScreen } from "@/components/layout/StubScreen";
+import { RaceResultsScreen } from "@/features/liverace/RaceResultsScreen";
 
-export default function Screen() {
-  return <StubScreen routeKey="raceResultsPodium" />;
+export default function RaceResultsRoute() {
+  return <RaceResultsScreen />;
 }
