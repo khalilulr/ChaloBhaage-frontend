@@ -10,16 +10,23 @@ export interface LiveLeaveSheetProps {
   visible: boolean;
   isLeaving: boolean;
   errorMessage: string | null;
+  partialSaveFailure: {
+    message: string;
+    retryable: boolean;
+  } | null;
   onKeepRunning: () => void;
   onConfirmLeave: () => void;
+  onContinueAfterLeaveFailure: () => void;
 }
 
 export function LiveLeaveSheet({
   visible,
   isLeaving,
   errorMessage,
+  partialSaveFailure,
   onKeepRunning,
   onConfirmLeave,
+  onContinueAfterLeaveFailure,
 }: LiveLeaveSheetProps) {
   const sheetRef = useRef<BottomSheetModal>(null);
   const wasPresentedRef = useRef(false);
@@ -36,13 +43,22 @@ export function LiveLeaveSheet({
 
   const handleDismiss = () => {
     wasPresentedRef.current = false;
+    if (partialSaveFailure) {
+      onContinueAfterLeaveFailure();
+      return;
+    }
     onKeepRunning();
   };
+
+  const displayError = partialSaveFailure?.message ?? errorMessage;
+  const sheetTitle = partialSaveFailure
+    ? LIVE_RACE_STRINGS.leavePartialFailedTitle
+    : LIVE_RACE_STRINGS.leaveTitle;
 
   return (
     <AppBottomSheet
       sheetRef={sheetRef}
-      title={LIVE_RACE_STRINGS.leaveTitle}
+      title={sheetTitle}
       preventClose={isLeaving}
       onDismiss={handleDismiss}
     >
@@ -51,7 +67,7 @@ export function LiveLeaveSheet({
           {LIVE_RACE_STRINGS.leaveBody}
         </TelemetryText>
 
-        {errorMessage ? (
+        {displayError ? (
           <View
             style={{
               padding: SPACING.sm,
@@ -66,28 +82,50 @@ export function LiveLeaveSheet({
           >
             <MaterialIcons name="error-outline" size={18} color={COLORS.error} />
             <TelemetryText variant="bodySm" color={COLORS.error} style={{ flex: 1, fontSize: 13 }}>
-              {errorMessage}
+              {displayError}
             </TelemetryText>
           </View>
         ) : null}
 
-        <View style={{ flexDirection: "row", gap: SPACING.sm }}>
-          <Button
-            label={LIVE_RACE_STRINGS.keepRunningCta}
-            variant="secondary"
-            disabled={isLeaving}
-            onPress={onKeepRunning}
-            style={{ flex: 1 }}
-          />
-          <Button
-            label={LIVE_RACE_STRINGS.leaveConfirmCta}
-            variant="danger"
-            loading={isLeaving}
-            disabled={isLeaving}
-            onPress={onConfirmLeave}
-            style={{ flex: 1 }}
-          />
-        </View>
+        {partialSaveFailure ? (
+          <View style={{ flexDirection: "row", gap: SPACING.sm }}>
+            <Button
+              label={LIVE_RACE_STRINGS.leaveContinueWithoutSaveCta}
+              variant="secondary"
+              disabled={isLeaving}
+              onPress={onContinueAfterLeaveFailure}
+              style={{ flex: 1 }}
+            />
+            {partialSaveFailure.retryable ? (
+              <Button
+                label={LIVE_RACE_STRINGS.leavePartialRetryCta}
+                variant="primary"
+                loading={isLeaving}
+                disabled={isLeaving}
+                onPress={onConfirmLeave}
+                style={{ flex: 1 }}
+              />
+            ) : null}
+          </View>
+        ) : (
+          <View style={{ flexDirection: "row", gap: SPACING.sm }}>
+            <Button
+              label={LIVE_RACE_STRINGS.keepRunningCta}
+              variant="secondary"
+              disabled={isLeaving}
+              onPress={onKeepRunning}
+              style={{ flex: 1 }}
+            />
+            <Button
+              label={LIVE_RACE_STRINGS.leaveConfirmCta}
+              variant="danger"
+              loading={isLeaving}
+              disabled={isLeaving}
+              onPress={onConfirmLeave}
+              style={{ flex: 1 }}
+            />
+          </View>
+        )}
       </View>
     </AppBottomSheet>
   );

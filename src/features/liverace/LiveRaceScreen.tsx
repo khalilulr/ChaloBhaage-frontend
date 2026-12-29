@@ -95,6 +95,7 @@ export function LiveRaceScreen() {
 
   const allowExitRef = useRef(false);
   const didNavigateResultsRef = useRef(false);
+  const didAutoResumeRef = useRef(false);
   const pointsRef = useRef<RoutePoint[]>([]);
   const unsentPointsRef = useRef<LiveRacePathPoint[]>([]);
   const distanceMRef = useRef(0);
@@ -241,9 +242,17 @@ export function LiveRaceScreen() {
     return () => clearInterval(timer);
   }, [fallbackStartMs, machine.clockOffsetMs, roomSnapshot?.goAt]);
 
-  // Auto transition on server race.ended frame
+  // Auto transition on server race.ended frame unless a finish save retry is in progress
   useEffect(() => {
-    if (!machine.endedReason || !effectiveRoomId || didNavigateResultsRef.current) return;
+    if (
+      !machine.endedReason ||
+      !effectiveRoomId ||
+      didNavigateResultsRef.current ||
+      finishHook.isPending ||
+      finishHook.hasPersistedRetryForRoom
+    ) {
+      return;
+    }
     const tShow = setTimeout(() => {
       setSavingVisible(true);
     }, 0);
@@ -254,7 +263,13 @@ export function LiveRaceScreen() {
       clearTimeout(tShow);
       clearTimeout(tGo);
     };
-  }, [effectiveRoomId, machine.endedReason, navigateToResults]);
+  }, [
+    effectiveRoomId,
+    finishHook.hasPersistedRetryForRoom,
+    finishHook.isPending,
+    machine.endedReason,
+    navigateToResults,
+  ]);
 
   const executeFinishAttempt = useCallback(async () => {
     setSavingVisible(true);
@@ -270,6 +285,8 @@ export function LiveRaceScreen() {
     const res = await finishHook.finishOrRetry({
       distanceM: bestDistM,
       durationS: elapsedSec,
+      startedAtIso: roomSnapshot?.goAt ?? new Date(fallbackStartMs).toISOString(),
+      trackPoints: pointsRef.current,
     });
     if (res) {
       navigateToResults(res.roomId);
@@ -277,12 +294,43 @@ export function LiveRaceScreen() {
   }, [
     clearAttemptError,
     elapsedSec,
+    fallbackStartMs,
     finishHook,
     machine.meRunnerId,
     machine.resultsOnlyDistanceM,
     machine.runners,
     navigateToResults,
+    roomSnapshot?.goAt,
   ]);
+
+  // If app restarted mid-finish while pendingRaceFinish exists for this room, resume from exact failed step
+  useEffect(() => {
+    if (
+      finishHook.hasPersistedRetryForRoom &&
+      !didAutoResumeRef.current &&
+      !didNavigateResultsRef.current
+    ) {
+      didAutoResumeRef.current = true;
+      const tResume = setTimeout(() => {
+        void executeFinishAttempt();
+      }, 0);
+      return () => clearTimeout(tResume);
+    }
+    return undefined;
+  }, [executeFinishAttempt, finishHook.hasPersistedRetryForRoom]);
+
+  const exitAfterLeave = useCallback(
+    (destination: "results" | "hub", roomIdForResults: string) => {
+      allowExitRef.current = true;
+      setLeaveSheetVisible(false);
+      if (destination === "results") {
+        navigateToResults(roomIdForResults);
+      } else {
+        router.replace(ROUTES.raceArenaHub);
+      }
+    },
+    [navigateToResults, router]
+  );
 
   const handleConfirmLeave = async () => {
     const targetRoomId = effectiveRoomId ?? machine.roomId ?? "mock_room";
@@ -299,13 +347,10 @@ export function LiveRaceScreen() {
         roomId: targetRoomId,
         input: { distanceM: bestDistM, durationS: elapsedSec },
       });
-      allowExitRef.current = true;
-      setLeaveSheetVisible(false);
-      if (out.destination === "results") {
-        navigateToResults(out.payload.roomId);
-      } else {
-        router.replace(ROUTES.raceArenaHub);
+      if (out.partialSaveFailed) {
+        return;
       }
+      exitAfterLeave(out.destination, out.payload.roomId);
     } catch {
       // Inline error shown inside LiveLeaveSheet
     }
@@ -529,11 +574,29 @@ export function LiveRaceScreen() {
         visible={leaveSheetVisible}
         isLeaving={leaveHook.isPending}
         errorMessage={leaveHook.error?.message ?? null}
+        partialSaveFailure={
+          leaveHook.partialSaveFailure
+            ? {
+                message: leaveHook.partialSaveFailure.message,
+                retryable: leaveHook.partialSaveFailure.retryable,
+              }
+            : null
+        }
         onKeepRunning={() => {
           clearLeaveError();
           setLeaveSheetVisible(false);
         }}
         onConfirmLeave={() => void handleConfirmLeave()}
+        onContinueAfterLeaveFailure={() => {
+          const fallbackDest = leaveHook.partialSaveFailure?.destination ?? "hub";
+          const fallbackRoom =
+            leaveHook.partialSaveFailure?.roomId ??
+            effectiveRoomId ??
+            machine.roomId ??
+            "mock_room";
+          leaveHook.clearPartialSaveFailure();
+          exitAfterLeave(fallbackDest, fallbackRoom);
+        }}
       />
 
       <LiveProUpsellSheet

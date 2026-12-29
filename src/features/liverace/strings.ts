@@ -28,6 +28,9 @@ export const LIVE_RACE_STRINGS = {
 
   leaveTitle: "Leave the race?",
   leaveBody: "Your run so far is kept.",
+  leavePartialFailedTitle: "Could not save partial run",
+  leavePartialRetryCta: "Retry Save",
+  leaveContinueWithoutSaveCta: "Leave anyway",
   keepRunningCta: "Keep running",
   leaveConfirmCta: "Leave race",
 

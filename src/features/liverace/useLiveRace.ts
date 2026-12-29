@@ -12,16 +12,7 @@ import {
   resolveRoomWsUrl,
 } from "@/services/race";
 import { useAppStore } from "@/stores/useAppStore";
-import {
-  applyLiveRaceFrameToState,
-  generateLiveRaceIdempotencyKey,
-  initLiveRaceMachine,
-  mapLiveRaceApiError,
-  resolveLeaveDestination,
-} from "./liveRaceLogic";
-import { parseAndMapRaceResultsDto, parseLiveRaceWsFrame } from "./schemas";
 import type {
-  FinishRaceInput,
   FinishRacePayload,
   LeaveLiveRaceInput,
   LeaveLiveRacePayload,
@@ -30,7 +21,17 @@ import type {
   MappedLiveRaceError,
   RacePathsPayload,
   RaceResultsPayload,
+  TrackPointLike,
 } from "./types";
+import {
+  applyLiveRaceFrameToState,
+  createPendingRaceFinishAttempt,
+  initLiveRaceMachine,
+  isLeavePartialSaveRetryableFailure,
+  mapLiveRaceApiError,
+  resolveLeaveDestination,
+} from "./liveRaceLogic";
+import { parseAndMapRaceResultsDto, parseLiveRaceWsFrame } from "./schemas";
 import type { MappedRaceError, RoomStatePayload, WsConnectionStatus } from "../race/types";
 import { mapRaceApiError } from "../race/raceLogic";
 
@@ -389,6 +390,13 @@ export function useProLivePaths(params: {
   };
 }
 
+export interface StartFinishAttemptInput {
+  distanceM: number;
+  durationS: number;
+  startedAtIso?: string | null;
+  trackPoints: readonly TrackPointLike[];
+}
+
 export function useFinishLiveRace(
   roomId: string | null,
   datasetMode: LiveRaceDatasetMode = "live"
@@ -401,13 +409,17 @@ export function useFinishLiveRace(
   const [mappedError, setMappedError] = useState<MappedLiveRaceError | null>(null);
   const inFlightRef = useRef(false);
 
-  const mutation = useMutation<
-    FinishRacePayload,
-    Error,
-    { targetRoomId: string; input: FinishRaceInput; idempotencyKey: string }
-  >({
-    mutationFn: ({ targetRoomId, input, idempotencyKey }) =>
-      activeService.finishAndSaveRace(targetRoomId, input, idempotencyKey),
+  const mutation = useMutation<FinishRacePayload, Error, void>({
+    mutationFn: async () => {
+      const targetRoomId = roomId ?? "mock_room";
+      const existing = useAppStore.getState().pendingRaceFinish;
+      if (!existing || existing.roomId !== targetRoomId) {
+        throw new Error("Missing persisted finish attempt.");
+      }
+      return await activeService.finishAndSaveRace(existing, (nextAttempt) => {
+        setPendingRaceFinish(nextAttempt);
+      });
+    },
     onMutate: () => {
       setMappedError(null);
     },
@@ -418,6 +430,7 @@ export function useFinishLiveRace(
         queryKey: ["rooms", "results", datasetMode, payload.roomId],
       });
       void queryClient.invalidateQueries({ queryKey: ["rooms", "recent"] });
+      void queryClient.invalidateQueries({ queryKey: ["activities"] });
     },
     onError: (err) => {
       setMappedError(mapLiveRaceApiError(err));
@@ -425,42 +438,35 @@ export function useFinishLiveRace(
   });
 
   const finishOrRetry = useCallback(
-    async (liveInput: FinishRaceInput): Promise<FinishRacePayload | null> => {
+    async (liveInput?: StartFinishAttemptInput): Promise<FinishRacePayload | null> => {
       const targetRoomId = roomId ?? "mock_room";
       if (inFlightRef.current) return null;
       inFlightRef.current = true;
       try {
-        // Persist Idempotency-Key + body BEFORE first request; reuse identically across retries & restarts.
+        // Persist client_run_id, track, BOTH keys, and BOTH request bodies BEFORE any network call.
+        const currentStored = useAppStore.getState().pendingRaceFinish;
         const matchingPending =
-          pendingRaceFinish && pendingRaceFinish.roomId === targetRoomId ? pendingRaceFinish : null;
-        const attempt = matchingPending ?? {
-          roomId: targetRoomId,
-          idempotencyKey: generateLiveRaceIdempotencyKey(),
-          distanceM: liveInput.distanceM,
-          durationS: liveInput.durationS,
-          activityId: liveInput.activityId ?? null,
-          createdAtMs: Date.now(),
-        };
+          currentStored && currentStored.roomId === targetRoomId ? currentStored : null;
+
         if (!matchingPending) {
-          setPendingRaceFinish(attempt);
+          const newAttempt = createPendingRaceFinishAttempt({
+            roomId: targetRoomId,
+            distanceM: liveInput?.distanceM ?? 0,
+            durationS: liveInput?.durationS ?? 1,
+            startedAtIso: liveInput?.startedAtIso ?? null,
+            trackPoints: liveInput?.trackPoints ?? [],
+          });
+          setPendingRaceFinish(newAttempt);
         }
 
-        return await mutation.mutateAsync({
-          targetRoomId,
-          input: {
-            distanceM: attempt.distanceM,
-            durationS: attempt.durationS,
-            activityId: attempt.activityId,
-          },
-          idempotencyKey: attempt.idempotencyKey,
-        });
+        return await mutation.mutateAsync();
       } catch {
         return null;
       } finally {
         inFlightRef.current = false;
       }
     },
-    [mutation, pendingRaceFinish, roomId, setPendingRaceFinish]
+    [mutation, roomId, setPendingRaceFinish]
   );
 
   const hasPersistedRetryForRoom = Boolean(
@@ -472,10 +478,21 @@ export function useFinishLiveRace(
   return {
     finishOrRetry,
     hasPersistedRetryForRoom,
+    currentFinishStep:
+      roomId && pendingRaceFinish && pendingRaceFinish.roomId === roomId
+        ? pendingRaceFinish.step
+        : null,
     clearAttemptError,
     isPending: mutation.isPending,
     error: mappedError,
   };
+}
+
+export interface LeavePartialSaveFailureState {
+  roomId: string;
+  destination: "results" | "hub";
+  message: string;
+  retryable: boolean;
 }
 
 export function useLeaveLiveRace(datasetMode: LiveRaceDatasetMode = "live") {
@@ -484,38 +501,78 @@ export function useLeaveLiveRace(datasetMode: LiveRaceDatasetMode = "live") {
   const setActiveRaceSession = useAppStore((s) => s.setActiveRaceSession);
   const setPendingRaceFinish = useAppStore((s) => s.setPendingRaceFinish);
   const [mappedError, setMappedError] = useState<MappedLiveRaceError | null>(null);
+  const [partialSaveFailure, setPartialSaveFailure] = useState<LeavePartialSaveFailureState | null>(
+    null
+  );
 
   const mutation = useMutation<
-    { payload: LeaveLiveRacePayload; destination: "results" | "hub" },
+    {
+      payload: LeaveLiveRacePayload;
+      destination: "results" | "hub";
+      partialSaveFailed: boolean;
+      retryable: boolean;
+    },
     Error,
     { roomId: string; input: LeaveLiveRaceInput }
   >({
     mutationFn: async ({ roomId, input }) => {
       const payload = await activeService.leaveDuringRace(roomId, input);
+      const destination = resolveLeaveDestination(payload);
+      const retryable = isLeavePartialSaveRetryableFailure(payload);
+      const partialSaveFailed = payload.partialSaveStatus === "failed";
       return {
         payload,
-        destination: resolveLeaveDestination(payload),
+        destination,
+        partialSaveFailed,
+        retryable,
       };
     },
-    onMutate: () => setMappedError(null),
-    onSuccess: ({ payload }) => {
+    onMutate: () => {
+      setMappedError(null);
+    },
+    onSuccess: ({ payload, destination, partialSaveFailed, retryable }) => {
+      if (partialSaveFailed) {
+        setPartialSaveFailure({
+          roomId: payload.roomId,
+          destination,
+          message:
+            payload.partialSaveError?.message ??
+            "Could not save your partial run. Tap Retry Save to try again.",
+          retryable,
+        });
+        if (!retryable) {
+          setActiveRaceSession(null);
+          setPendingRaceFinish(null);
+        }
+        return;
+      }
+
+      setPartialSaveFailure(null);
       setActiveRaceSession(null);
       setPendingRaceFinish(null);
       void queryClient.invalidateQueries({ queryKey: ["rooms", "recent"] });
       void queryClient.invalidateQueries({
         queryKey: ["rooms", "results", datasetMode, payload.roomId],
       });
+      void queryClient.invalidateQueries({ queryKey: ["activities"] });
     },
     onError: (err) => setMappedError(mapLiveRaceApiError(err)),
   });
 
   const clearError = useCallback(() => setMappedError(null), []);
+  const clearPartialSaveFailure = useCallback(() => {
+    setPartialSaveFailure(null);
+    setActiveRaceSession(null);
+    setPendingRaceFinish(null);
+  }, [setActiveRaceSession, setPendingRaceFinish]);
 
   return {
     leaveRace: mutation.mutateAsync,
     isPending: mutation.isPending,
     error: mappedError,
+    partialSaveFailure,
     clearError,
+    clearPartialSaveFailure,
   };
 }
 
