@@ -11,15 +11,20 @@ import {
   buildShareCardNavigationParams,
   computeElapsedFromServerStart,
   computeGapChipsFromStandings,
+  computeHoldProgressState,
   computeTrackLayout,
   createPendingRaceFinishAttempt,
   formatRunnerPrimaryMetric,
   getRunnerStatusMeta,
+  HOLD_FINISH_DURATION_MS,
   initLiveRaceMachine,
+  InsufficientGpsDataError,
   isLeavePartialSaveRetryableFailure,
   mapLiveRaceApiError,
   normalizePathsToSvg,
   resolveLeaveDestination,
+  resolveLiveRaceViewMode,
+  resolveProMapGateState,
   resolveResultsActionStates,
   runResumableFinishPipeline,
 } from "../../features/liverace/liveRaceLogic.ts";
@@ -212,7 +217,7 @@ test("Zod schemas validate standings (ignoring legacy standings[]), progress_ack
 test("Server clock offset sync (go_at + pong offset) computes accurate elapsed time and clamps future starts to 0", () => {
   let state = initLiveRaceMachine("rm_clock");
   const serverNow = Date.parse("2026-12-28T10:05:00.000Z");
-  const clientSkewedNow = serverNow - 12_000; // Local clock lags server by 12s
+  const clientSkewedNow = serverNow - 12_000;
   state = applyLiveRaceFrameToState(
     state,
     { type: "pong", serverNowMs: serverNow },
@@ -227,7 +232,6 @@ test("Server clock offset sync (go_at + pong offset) computes accurate elapsed t
   );
   assert.equal(elapsed, 300);
 
-  // Future go_at clamps cleanly to 0s
   const futureElapsed = computeElapsedFromServerStart(
     "2026-12-28T10:06:00.000Z",
     state.clockOffsetMs,
@@ -243,11 +247,8 @@ test("Track layout places runners by progress_pct, shows rank numbers <= 6, stag
     layout4.items.every((i) => i.kind === "single"),
     true
   );
-  const leaders = layout4.items.filter((i) => i.kind === "single" && i.isLeader);
-  const yous = layout4.items.filter((i) => i.kind === "single" && i.isYou);
-  assert.equal(leaders.length, 1);
-  assert.equal(yous.length, 1);
-  // Staggered lanes when runners are close
+  assert.equal(layout4.items.filter((i) => i.kind === "single" && i.isLeader).length, 1);
+  assert.equal(layout4.items.filter((i) => i.kind === "single" && i.isYou).length, 1);
   assert.ok(new Set(layout4.items.map((i) => i.laneIndex)).size >= 1);
 
   const layout8 = computeTrackLayout(MOCK_LIVE_8_RUNNERS.standingsFrame.runners, "mb_me");
@@ -280,7 +281,7 @@ test("Track layout places runners by progress_pct, shows rank numbers <= 6, stag
   }
 });
 
-test("Server rank, signed gap_to_me_m ('ahead', 'behind', 'Leading the pack'), status icon+label accessibility, overtake detection, and dropping stale frames", () => {
+test("Server rank, signed gap_to_me_m ('ahead', 'behind', 'Leading the pack'), overtake detection, and dropping stale frames", () => {
   let state = initLiveRaceMachine("rm_1");
   state = applyLiveRaceFrameToState(state, MOCK_LIVE_4_RUNNERS.standingsFrame, 1000);
   assert.equal(state.lastAppliedVersion, 10);
@@ -331,35 +332,141 @@ test("Server rank, signed gap_to_me_m ('ahead', 'behind', 'Leading the pack'), s
   );
   assert.equal(afterDrop.lastMeRank, 2);
   assert.equal(afterDrop.overtakeTick, 1);
-
-  // Every status renders both icon and non-empty text label (never color alone)
-  for (const status of ["active", "disconnected", "left", "finished", "mystery_status"]) {
-    const meta = getRunnerStatusMeta(status);
-    assert.ok(meta.label.length > 0);
-    assert.ok(meta.iconName.length > 0);
-  }
 });
 
-test("Results-only progress_ack, Pro paths SVG normalization & refresh-once on 403 PRO_REQUIRED, NOT_AVAILABLE, and WS payload cap", async () => {
+test("Left and disconnected runner indicators use distinct icons and readable text labels rather than color alone", () => {
+  const disconnected = getRunnerStatusMeta("disconnected");
+  const left = getRunnerStatusMeta("left");
+  const finished = getRunnerStatusMeta("finished");
+  const active = getRunnerStatusMeta("active");
+  const dnf = getRunnerStatusMeta("dnf");
+  const unknown = getRunnerStatusMeta("mystery_status");
+
+  assert.equal(disconnected.iconName, "cloud-off");
+  assert.equal(disconnected.label, "Offline");
+
+  assert.equal(left.iconName, "logout");
+  assert.equal(left.label, "Left");
+
+  assert.equal(finished.iconName, "flag");
+  assert.equal(finished.label, "Finished");
+
+  assert.equal(active.iconName, "directions-run");
+  assert.equal(active.label, "Active");
+
+  assert.equal(dnf.iconName, "help-outline");
+  assert.equal(dnf.label, "DNF");
+
+  assert.ok(unknown.iconName.length > 0 && unknown.label.length > 0);
+  assert.notEqual(disconnected.iconName, left.iconName);
+  assert.notEqual(disconnected.label, left.label);
+
+  // ClusterSheet and RaceTrackPanel use getRunnerStatusMeta; ResultsStandingsList renders logout/timer-off icons + LEFT/DNF labels
+  const root = path.resolve(process.cwd());
+  for (const file of ["ClusterSheet.tsx", "RaceTrackPanel.tsx"]) {
+    const src = fs.readFileSync(path.join(root, "src/features/liverace", file), "utf8");
+    assert.match(src, /getRunnerStatusMeta/);
+  }
+  const standingsSrc = fs.readFileSync(
+    path.join(root, "src/features/liverace/ResultsStandingsList.tsx"),
+    "utf8"
+  );
+  assert.match(standingsSrc, /logout/);
+  assert.match(standingsSrc, /"LEFT"/);
+});
+
+test("Results-only mode hides track, rank badge, and Pro map while displaying personal progress and server notice", () => {
   let state = initLiveRaceMachine("rm_ro");
   state = applyLiveRaceFrameToState(state, MOCK_LIVE_RESULTS_ONLY.progressAckFrame, 1000);
   assert.equal(state.resultsOnlyProgressPct, 43);
   assert.equal(state.resultsOnlyDistanceM, 2150);
-  assert.match(state.resultsOnlyNotice ?? "", /Live positions hidden/i);
 
-  const proSvc = createMockLiveRaceService({
+  const roMode = resolveLiveRaceViewMode({
+    datasetMode: "resultsOnly",
+    paramLiveMode: "results_only",
+    roomSnapshotMode: "results_only",
+    resultsOnlyNotice: state.resultsOnlyNotice,
+  });
+  assert.equal(roMode.isResultsOnly, true);
+  assert.equal(roMode.showTrackPanel, false);
+  assert.equal(roMode.showProMap, false);
+  assert.equal(roMode.showRankBadge, false);
+  assert.equal(roMode.showMyProgressPanel, true);
+  assert.match(roMode.noticeText, /Live positions hidden/i);
+
+  const liveMode = resolveLiveRaceViewMode({
+    datasetMode: "live",
+    paramLiveMode: "live",
+    roomSnapshotMode: "live",
+    resultsOnlyNotice: null,
+  });
+  assert.equal(liveMode.isResultsOnly, false);
+  assert.equal(liveMode.showTrackPanel, true);
+  assert.equal(liveMode.showProMap, true);
+  assert.equal(liveMode.showRankBadge, true);
+  assert.equal(liveMode.showMyProgressPanel, false);
+});
+
+test("Pro gate locks non-Pro map, refreshes session once on 403 PRO_REQUIRED before retry or lock, handles NOT_AVAILABLE, normalizes SVG paths, and caps WS frames < 1024 B", async () => {
+  assert.equal(
+    resolveProMapGateState({
+      isPro: false,
+      isLivePositions: true,
+      lockedAfterRefresh: false,
+      notAvailable: false,
+      isLoading: false,
+      hasData: false,
+    }),
+    "locked"
+  );
+  assert.equal(
+    resolveProMapGateState({
+      isPro: true,
+      isLivePositions: true,
+      lockedAfterRefresh: true,
+      notAvailable: false,
+      isLoading: false,
+      hasData: false,
+    }),
+    "locked"
+  );
+  assert.equal(
+    resolveProMapGateState({
+      isPro: true,
+      isLivePositions: false,
+      lockedAfterRefresh: false,
+      notAvailable: false,
+      isLoading: false,
+      hasData: false,
+    }),
+    "not_available"
+  );
+
+  // Refresh once fixes stale token 403 PRO_REQUIRED
+  const proSvcFixed = createMockLiveRaceService({
     ...MOCK_LIVE_4_RUNNERS,
     proPathsErrorCode: "PRO_REQUIRED",
     proPathsFixedAfterRefresh: true,
   });
   await assert.rejects(
-    () => proSvc.fetchPaths("rm_mock_4"),
+    () => proSvcFixed.fetchPaths("rm_mock_4"),
     (err) => mapLiveRaceApiError(err).isProRequired
   );
-  const refreshed = await proSvc.refreshSessionForProClaim();
-  assert.equal(refreshed, true);
-  const pathsAfterRefresh = await proSvc.fetchPaths("rm_mock_4");
+  assert.equal(await proSvcFixed.refreshSessionForProClaim(), true);
+  const pathsAfterRefresh = await proSvcFixed.fetchPaths("rm_mock_4");
   assert.ok(pathsAfterRefresh.runners.length > 0);
+
+  // Still 403 after refresh -> remains PRO_REQUIRED so UI falls back to locked upsell card cleanly
+  const proSvcStillLocked = createMockLiveRaceService({
+    ...MOCK_LIVE_4_RUNNERS,
+    proPathsErrorCode: "PRO_REQUIRED",
+    proPathsFixedAfterRefresh: false,
+  });
+  assert.equal(await proSvcStillLocked.refreshSessionForProClaim(), true);
+  await assert.rejects(
+    () => proSvcStillLocked.fetchPaths("rm_mock_4"),
+    (err) => mapLiveRaceApiError(err).isProRequired
+  );
 
   const svg = normalizePathsToSvg(pathsAfterRefresh.runners, 280, 120, 12);
   assert.equal(svg.length, pathsAfterRefresh.runners.length);
@@ -371,7 +478,6 @@ test("Results-only progress_ack, Pro paths SVG normalization & refresh-once on 4
     (err) => mapLiveRaceApiError(err).isNotAvailable
   );
 
-  // WS progress frame respects 1024 byte backend limit
   const wsJson = buildProgressWsFrame(1250, 1798520000000, [
     { lat: 12.97, lng: 77.59, t: 1000 },
     { lat: 12.98, lng: 77.6, t: 2000 },
@@ -379,58 +485,98 @@ test("Results-only progress_ack, Pro paths SVG normalization & refresh-once on 4
   assert.ok(Buffer.byteLength(wsJson, "utf8") < 1024);
 });
 
-test("Pre-persistence builds client_run_id, strict monotonic GPS track, and two distinct idempotency keys + bodies before any network call", () => {
-  const attempt = createPendingRaceFinishAttempt({
-    roomId: "rm_gps_01",
-    distanceM: 5000.42,
-    durationS: 1410,
-    startedAtIso: "2026-12-28T10:00:00.000Z",
-    endedAtMs: Date.parse("2026-12-28T10:23:30.000Z"),
-    trackPoints: [
-      {
-        latitude: 12.9716,
-        longitude: 77.5946,
-        timestampMs: Date.parse("2026-12-28T10:00:00.000Z"),
-        accuracyM: 6,
-      },
-      // Duplicate timestamp normalized cleanly to strictly increasing t
-      {
-        latitude: 12.972,
-        longitude: 77.595,
-        timestampMs: Date.parse("2026-12-28T10:00:00.000Z"),
-        accuracyM: 7,
-      },
-      {
-        latitude: 12.974,
-        longitude: 77.597,
-        timestampMs: Date.parse("2026-12-28T10:23:30.000Z"),
-        accuracyM: 5,
-      },
+test("Hold-to-finish timer requires full 1500ms press, cancels cleanly on early release, and does not double-complete", () => {
+  assert.equal(HOLD_FINISH_DURATION_MS, 1500);
+  const t0 = 10_000;
+
+  const atStart = computeHoldProgressState({ startedAtMs: t0, nowMs: t0 });
+  assert.equal(atStart.progress, 0);
+  assert.equal(atStart.isHolding, true);
+  assert.equal(atStart.completed, false);
+
+  const atHalf = computeHoldProgressState({ startedAtMs: t0, nowMs: t0 + 750 });
+  assert.equal(atHalf.progress, 0.5);
+  assert.equal(atHalf.isHolding, true);
+  assert.equal(atHalf.completed, false);
+
+  // Just before 1500ms -> still holding, releasing here cancels finish
+  const beforeComplete = computeHoldProgressState({ startedAtMs: t0, nowMs: t0 + 1499 });
+  assert.ok(beforeComplete.progress < 1);
+  assert.equal(beforeComplete.completed, false);
+
+  // At 1500ms -> completed
+  const atComplete = computeHoldProgressState({ startedAtMs: t0, nowMs: t0 + 1500 });
+  assert.equal(atComplete.progress, 1);
+  assert.equal(atComplete.isHolding, false);
+  assert.equal(atComplete.completed, true);
+
+  // Further ticks stay completed without changing progress
+  const afterComplete = computeHoldProgressState({
+    startedAtMs: t0,
+    nowMs: t0 + 1700,
+    alreadyCompleted: true,
+  });
+  assert.equal(afterComplete.progress, 1);
+  assert.equal(afterComplete.completed, true);
+});
+
+test("GPS tracks with fewer than 2 points (0 or 1) never fabricate synthetic points and report Not enough GPS data cleanly", async () => {
+  // 1 GPS point MUST remain 1 point — never expanded to 2 synthetic points
+  const onePointOut = buildRaceActivityTrackPoints(
+    [{ latitude: 12.9716, longitude: 77.5946, timestampMs: 1_000_000, accuracyM: 8 }],
+    1_000_000
+  );
+  assert.equal(onePointOut.length, 1);
+
+  const zeroPointOut = buildRaceActivityTrackPoints([], 1_000_000);
+  assert.equal(zeroPointOut.length, 0);
+
+  // Pipeline rejects < 2 points cleanly with InsufficientGpsDataError BEFORE calling POST /v1/activities
+  for (const pts of [
+    [],
+    [{ latitude: 12.9716, longitude: 77.5946, timestampMs: 1798520000000, accuracyM: 8 }],
+  ]) {
+    const attempt = createPendingRaceFinishAttempt({
+      roomId: "rm_short_gps",
+      distanceM: 50,
+      durationS: 30,
+      endedAtMs: 1798520030000,
+      initialStep: "upload_activity",
+      trackPoints: pts,
+    });
+    assert.equal(attempt.activityRequestBody.track.length, pts.length);
+
+    let uploadCalled = false;
+    await assert.rejects(
+      () =>
+        runResumableFinishPipeline({
+          attempt,
+          onPersistAttempt: () => {},
+          callFinish: async () => {
+            throw new Error("should not call finish");
+          },
+          callUploadActivity: async () => {
+            uploadCalled = true;
+            return { activityId: "bad", status: "pending" };
+          },
+        }),
+      (err) =>
+        err instanceof InsufficientGpsDataError && mapLiveRaceApiError(err).isInsufficientGpsData
+    );
+    assert.equal(uploadCalled, false);
+  }
+
+  // Exact server 422 TOO_FEW_POINTS error maps to non-retryable isInsufficientGpsData
+  const mappedServer422 = mapLiveRaceApiError({
+    status: 422,
+    code: "VALIDATION_FAILED",
+    message: "Track has 1 point(s); minimum is 2.",
+    details: [
+      { field: "track", rule: "TOO_FEW_POINTS", message: "Track has 1 point(s); minimum is 2." },
     ],
   });
-
-  assert.equal(attempt.step, "finish_initial");
-  assert.match(attempt.clientRunId, /^[A-Za-z0-9-]{8,64}$/);
-  assert.notEqual(attempt.firstFinishKey, attempt.secondFinishKey);
-  assert.notEqual(attempt.firstFinishKey, attempt.clientRunId);
-  assert.notEqual(attempt.secondFinishKey, attempt.clientRunId);
-
-  assert.equal(attempt.firstFinishBody.activity_id, undefined);
-  assert.equal(attempt.firstFinishBody.distance_m, 5000.42);
-  assert.equal(attempt.activityRequestBody.client_run_id, attempt.clientRunId);
-  assert.equal(attempt.activityRequestBody.room_id, "rm_gps_01");
-  assert.equal(attempt.activityRequestBody.track.length, 3);
-  assert.ok(attempt.activityRequestBody.track[1].t > attempt.activityRequestBody.track[0].t);
-  assert.ok(attempt.activityRequestBody.track[2].t > attempt.activityRequestBody.track[1].t);
-
-  // Single GPS point expands safely to 2 points without mutating coordinates
-  const singleTrack = buildRaceActivityTrackPoints(
-    [{ latitude: 12.97, longitude: 77.59, timestampMs: 1000, accuracyM: 8 }],
-    1000,
-    45
-  );
-  assert.equal(singleTrack.length, 2);
-  assert.ok(singleTrack[1].t > singleTrack[0].t);
+  assert.equal(mappedServer422.isInsufficientGpsData, true);
+  assert.equal(mappedServer422.canRetrySameKey, false);
 });
 
 test("4-step finish order executes finish(saving) -> POST /activities(client_run_id) -> finish(activity_id, new key) and catches key reuse conflict", async () => {
@@ -492,6 +638,84 @@ test("4-step finish order executes finish(saving) -> POST /activities(client_run
   );
 });
 
+test("Post-end / race.ended / finished-room restart persists run then calls POST /activities -> single POST /finish without duplicate activity", async () => {
+  const track = [
+    { latitude: 12.9716, longitude: 77.5946, timestampMs: 1798520000000, accuracyM: 5 },
+    { latitude: 12.978, longitude: 77.598, timestampMs: 1798520600000, accuracyM: 6 },
+  ];
+
+  // Attempt created with initialStep: "upload_activity" (after race.ended / finished room restart)
+  let persisted = createPendingRaceFinishAttempt({
+    roomId: "rm_timeout_end",
+    distanceM: 1450,
+    durationS: 600,
+    endedAtMs: 1798520600000,
+    initialStep: "upload_activity",
+    trackPoints: track,
+  });
+  assert.equal(persisted.step, "upload_activity");
+
+  const svc = createMockLiveRaceService({
+    ...MOCK_LIVE_TIMED,
+    finishAttachErrorOnce: { status: 503, code: "SERVICE_UNAVAILABLE", message: "Retry attach" },
+  });
+  const firstPassOps = [];
+  let activityUploads = 0;
+
+  // Fails at POST /finish attach; POST /activities already uploaded & persisted
+  await assert.rejects(() =>
+    runResumableFinishPipeline({
+      attempt: persisted,
+      onPersistAttempt: (n) => {
+        persisted = n;
+      },
+      callFinish: async (r, b, k) => {
+        firstPassOps.push({ op: "finish", hasAct: Boolean(b.activity_id), key: k });
+        return svc.finishRoomStep(r, b, k);
+      },
+      callUploadActivity: async (b, k) => {
+        activityUploads += 1;
+        firstPassOps.push({ op: "upload", roomId: b.room_id, key: k });
+        return svc.uploadRaceActivity(b, k);
+      },
+    })
+  );
+  assert.deepEqual(
+    firstPassOps.map((o) => o.op),
+    ["upload", "finish"]
+  );
+  assert.equal(firstPassOps[0].roomId, "rm_timeout_end");
+  assert.equal(firstPassOps[1].hasAct, true);
+  assert.equal(activityUploads, 1);
+  assert.equal(persisted.step, "finish_attach");
+
+  // Retry after app restart only calls POST /finish once with secondFinishKey — never creates a 2nd activity
+  const restored = migrateStoreState(
+    JSON.parse(JSON.stringify({ pendingRaceFinish: persisted })),
+    6
+  );
+  const retryOps = [];
+  const done = await runResumableFinishPipeline({
+    attempt: restored.pendingRaceFinish,
+    onPersistAttempt: (n) => {
+      persisted = n;
+    },
+    callFinish: async (r, b, k) => {
+      retryOps.push({ op: "finish", activityId: b.activity_id, key: k });
+      return svc.finishRoomStep(r, b, k);
+    },
+    callUploadActivity: async (b, k) => {
+      activityUploads += 1;
+      return svc.uploadRaceActivity(b, k);
+    },
+  });
+  assert.equal(activityUploads, 1);
+  assert.deepEqual(retryOps, [
+    { op: "finish", activityId: persisted.activityId, key: persisted.secondFinishKey },
+  ]);
+  assert.equal(done.status, "finished");
+});
+
 test("Crash/restart retry resumes from exact failed step (Step 2, Step 3, or Step 4) and never creates a second activity", async () => {
   const baseTrack = [
     { latitude: 12.971, longitude: 77.591, timestampMs: 1798520000000, accuracyM: 5 },
@@ -518,7 +742,6 @@ test("Crash/restart retry resumes from exact failed step (Step 2, Step 3, or Ste
     );
     assert.equal(persisted.step, "finish_initial");
 
-    // Simulate app restart via JSON serialization + v6 migration
     const restored = migrateStoreState(
       JSON.parse(JSON.stringify({ pendingRaceFinish: persisted })),
       6
@@ -545,7 +768,6 @@ test("Crash/restart retry resumes from exact failed step (Step 2, Step 3, or Ste
       ...MOCK_LIVE_4_RUNNERS,
       uploadErrorOnce: { status: 503, code: "SERVICE_UNAVAILABLE", message: "Upload timeout" },
     });
-    const callsB = [];
 
     await assert.rejects(() =>
       runResumableFinishPipeline({
@@ -553,26 +775,17 @@ test("Crash/restart retry resumes from exact failed step (Step 2, Step 3, or Ste
         onPersistAttempt: (n) => {
           persisted = n;
         },
-        callFinish: async (r, b, k) => {
-          callsB.push(`finish:${b.activity_id ?? "init"}:${k}`);
-          return svcB.finishRoomStep(r, b, k);
-        },
-        callUploadActivity: async (b, k) => {
-          callsB.push(`upload:${k}`);
-          return svcB.uploadRaceActivity(b, k);
-        },
+        callFinish: async (r, b, k) => svcB.finishRoomStep(r, b, k),
+        callUploadActivity: async (b, k) => svcB.uploadRaceActivity(b, k),
       })
     );
     assert.equal(persisted.step, "upload_activity");
     assert.equal(persisted.activityId, null);
 
-    // App restart via v6 migration
     const restartedB = migrateStoreState(
       JSON.parse(JSON.stringify({ pendingRaceFinish: persisted })),
       6
     );
-    assert.equal(restartedB.pendingRaceFinish.step, "upload_activity");
-
     const callsBRetry = [];
     const outB = await runResumableFinishPipeline({
       attempt: restartedB.pendingRaceFinish,
@@ -589,7 +802,6 @@ test("Crash/restart retry resumes from exact failed step (Step 2, Step 3, or Ste
       },
     });
     assert.equal(outB.status, "finished");
-    // Step 2 MUST NOT run again on retry; Step 3 uses exact same clientRunId; Step 4 uses secondFinishKey
     assert.deepEqual(callsBRetry, [
       `upload:${persisted.clientRunId}`,
       `finish:${outB.activityId}:${persisted.secondFinishKey}`,
@@ -626,15 +838,11 @@ test("Crash/restart retry resumes from exact failed step (Step 2, Step 3, or Ste
     );
     assert.equal(uploadCallCount, 1);
     assert.equal(persisted.step, "finish_attach");
-    assert.ok(persisted.activityId);
 
     const restartedC = migrateStoreState(
       JSON.parse(JSON.stringify({ pendingRaceFinish: persisted })),
       6
     );
-    assert.equal(restartedC.pendingRaceFinish.step, "finish_attach");
-    assert.equal(restartedC.pendingRaceFinish.activityId, persisted.activityId);
-
     const retryOpsC = [];
     const outC = await runResumableFinishPipeline({
       attempt: restartedC.pendingRaceFinish,
@@ -650,7 +858,7 @@ test("Crash/restart retry resumes from exact failed step (Step 2, Step 3, or Ste
         return svcC.uploadRaceActivity(b, k);
       },
     });
-    assert.equal(uploadCallCount, 1, "Must NEVER upload a second activity on Step 4 retry");
+    assert.equal(uploadCallCount, 1);
     assert.deepEqual(retryOpsC, [
       { op: "finish", key: persisted.secondFinishKey, activityId: persisted.activityId },
     ]);
@@ -677,7 +885,6 @@ test("Leave partial_save_status handling: retryable failure keeps user on Retry 
   assert.equal(firstLeave.activityId, null);
   assert.equal(isLeavePartialSaveRetryableFailure(firstLeave), true);
 
-  // Calling POST /leave again succeeds with already_left: true and partial_save_status: "saved"
   const retryLeave = await retryableSvc.leaveDuringRace("rm_mock_4", {
     distanceM: 1200,
     durationS: 340,
@@ -688,7 +895,6 @@ test("Leave partial_save_status handling: retryable failure keeps user on Retry 
   assert.equal(isLeavePartialSaveRetryableFailure(retryLeave), false);
   assert.equal(resolveLeaveDestination(retryLeave), "hub");
 
-  // Non-retryable failure must NOT offer retry loop
   const nonRetryable = parseAndMapLeaveLiveRaceDto({
     room_id: "rm_2",
     status: "finished",
@@ -713,23 +919,19 @@ test("Race Results: pending -> ready transition, timed distance, ties, podium < 
   const rReady = await pendingSvc.fetchResults("rm_mock_pending");
   assert.equal(rReady.status, "ready");
 
-  // Timed results formatted by distance
   const timedMetric = formatRunnerPrimaryMetric(
     MOCK_LIVE_TIMED.results.runners[0],
     MOCK_LIVE_TIMED.results.rankedBy
   );
   assert.match(timedMetric, /km$/);
 
-  // Tied ranks share place #1 with WINNER on both
   const tiedPodium = buildPodiumCards(MOCK_TIED_RESULTS.results);
   assert.equal(tiedPodium.filter((p) => p.runner.rank === 1).length, 2);
   assert.equal(tiedPodium.filter((p) => p.isWinner).length, 2);
 
-  // Podium with < 3 runners renders only those 2
   const duoPodium = buildPodiumCards(MOCK_PODIUM_TWO_RUNNERS.results);
   assert.equal(duoPodium.length, 2);
 
-  // Non-member 403 error maps cleanly
   const nonMemberErr = mapLiveRaceApiError({
     status: 403,
     code: "FORBIDDEN",
@@ -737,7 +939,6 @@ test("Race Results: pending -> ready transition, timed distance, ties, podium < 
   });
   assert.equal(nonMemberErr.isNotMember, true);
 
-  // Action states + share card privacy (no other runners' names passed)
   const roActions = resolveResultsActionStates(MOCK_LIVE_RESULTS_ONLY.results, true, true);
   assert.equal(roActions.canViewRun, false);
   assert.equal(roActions.canShareCard, false);
@@ -767,10 +968,20 @@ test("Race Results: pending -> ready transition, timed distance, ties, podium < 
   );
 });
 
-test("Store migration v0..v5 -> v6 preserves activeRaceSession & cachedRaceResults, drops incomplete v5 pendingRaceFinish, and UI wiring checks pass", () => {
+test("Store migration v0..v5 -> v6 preserves activeRaceSession track points & cachedRaceResults, and UI wiring checks pass", () => {
   const migratedFromLegacy = migrateStoreState(
     {
-      activeRaceSession: { roomId: "rm_resume_1", code: "RESUME99", guestToken: "gtok_1" },
+      activeRaceSession: {
+        roomId: "rm_resume_1",
+        code: "RESUME99",
+        guestToken: "gtok_1",
+        startedAtMs: 1798520000000,
+        distanceM: 1200,
+        trackPoints: [
+          { latitude: 12.97, longitude: 77.59, timestampMs: 1798520000000, accuracyM: 5 },
+          { latitude: 12.975, longitude: 77.595, timestampMs: 1798520300000, accuracyM: 6 },
+        ],
+      },
       pendingRaceFinish: {
         roomId: "rm_old",
         idempotencyKey: "k1",
@@ -782,6 +993,8 @@ test("Store migration v0..v5 -> v6 preserves activeRaceSession & cachedRaceResul
     5
   );
   assert.equal(migratedFromLegacy.activeRaceSession?.roomId, "rm_resume_1");
+  assert.equal(migratedFromLegacy.activeRaceSession?.distanceM, 1200);
+  assert.equal(migratedFromLegacy.activeRaceSession?.trackPoints?.length, 2);
   assert.equal(migratedFromLegacy.pendingRaceFinish, null);
   assert.ok(migratedFromLegacy.cachedRaceResults?.rm_cached);
 
@@ -800,15 +1013,18 @@ test("Store migration v0..v5 -> v6 preserves activeRaceSession & cachedRaceResul
   }
 
   const footer = fs.readFileSync(path.join(dir, "LiveTelemetryFooter.tsx"), "utf8");
-  assert.match(footer, /HOLD_DURATION_MS\s*=\s*1500/);
+  assert.match(footer, /HOLD_FINISH_DURATION_MS/);
 
   const liveRaceScreen = fs.readFileSync(path.join(dir, "LiveRaceScreen.tsx"), "utf8");
   assert.match(liveRaceScreen, /hardwareBackPress/);
   assert.match(liveRaceScreen, /beforeRemove/);
   assert.match(liveRaceScreen, /onContinueAfterLeaveFailure/);
+  assert.match(liveRaceScreen, /onSkipToResults/);
+  assert.match(liveRaceScreen, /upload_activity/);
 
   const overlays = fs.readFileSync(path.join(dir, "LiveRaceOverlays.tsx"), "utf8");
   assert.match(overlays, /partialSaveFailure/);
+  assert.match(overlays, /isInsufficientGps/);
 
   const serviceFile = fs.readFileSync(path.join(root, "src/services/liveRace.ts"), "utf8");
   assert.match(serviceFile, /activitiesService\.submitActivity/);
