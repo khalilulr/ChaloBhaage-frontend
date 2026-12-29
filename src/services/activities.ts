@@ -1,5 +1,18 @@
-import type { ActivityType } from "@/types/domain";
+import { buildActivityUploadWireBody } from "@/features/activity/activityLogic";
+import {
+  parseAndMapActivityConfigDto,
+  parseAndMapEnrichedActivityDetailDto,
+  parseAndMapSubmitActivityResponseDto,
+} from "@/features/activity/schemas";
+import type {
+  ActivityTrackingConfig,
+  EnrichedActivityDetail,
+  SubmitActivityResult,
+} from "@/features/activity/types";
+import { useAppStore } from "@/stores/useAppStore";
+import type { ActivityType, PendingActivityUpload } from "@/types/domain";
 import { apiClient } from "./apiClient";
+import { authService } from "./auth";
 import {
   mapActivityDetailToViewModel,
   mapActivityListPage,
@@ -31,7 +44,70 @@ function buildQuery(params: Record<string, string | number | undefined>): string
   return `?${qs}`;
 }
 
+export interface UpdateActivityMetadataInput {
+  title: string;
+  note: string | null;
+}
+
+async function resolveActivityAccessToken(): Promise<string | undefined> {
+  const state = useAppStore.getState();
+  if (state.isAuthenticated && state.accessToken) {
+    return state.accessToken;
+  }
+  await authService.ensureGuestSession();
+  const next = useAppStore.getState();
+  return next.guestAccessToken ?? undefined;
+}
+
 export const activitiesService = {
+  async getActivityConfig(): Promise<ActivityTrackingConfig> {
+    const token = await resolveActivityAccessToken();
+    const raw = await apiClient.request<unknown>("/v1/activities/config", {
+      overrideAccessToken: token,
+    });
+    return parseAndMapActivityConfigDto(raw);
+  },
+
+  async submitActivity(upload: PendingActivityUpload): Promise<SubmitActivityResult> {
+    const token = await resolveActivityAccessToken();
+    const body = buildActivityUploadWireBody(upload);
+    const raw = await apiClient.request<unknown>("/v1/activities", {
+      method: "POST",
+      headers: {
+        "Idempotency-Key": upload.clientRunId,
+      },
+      body,
+      overrideAccessToken: token,
+    });
+    return parseAndMapSubmitActivityResponseDto(raw);
+  },
+
+  async getEnrichedActivityDetail(id: string): Promise<EnrichedActivityDetail> {
+    const state = useAppStore.getState();
+    const token =
+      state.isAuthenticated && state.accessToken
+        ? state.accessToken
+        : (state.guestAccessToken ?? undefined);
+    const raw = await apiClient.request<unknown>(`/v1/activities/${encodeURIComponent(id)}`, {
+      overrideAccessToken: token,
+    });
+    return parseAndMapEnrichedActivityDetailDto(raw);
+  },
+
+  async updateActivityMetadata(
+    id: string,
+    input: UpdateActivityMetadataInput
+  ): Promise<EnrichedActivityDetail> {
+    const raw = await apiClient.request<unknown>(`/v1/activities/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: {
+        title: input.title,
+        note: input.note,
+      },
+    });
+    return parseAndMapEnrichedActivityDetailDto(raw);
+  },
+
   async listActivities(params: ListActivitiesParams = {}): Promise<ActivityHistoryPage> {
     const query = buildQuery({
       type: params.type,
