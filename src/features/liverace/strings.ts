@@ -37,6 +37,10 @@ export const LIVE_RACE_STRINGS = {
   savingOverlayTitle: "Saving your run...",
   savingOverlayBody: "Finalizing your official race record and standings.",
   saveFailedTitle: "Could not save your finish",
+  insufficientGpsTitle: "Not enough GPS data",
+  insufficientGpsBody:
+    "Not enough GPS data was recorded to upload your activity (at least 2 GPS points are required).",
+  viewResultsCta: "View Results",
 
   resultsHeaderTitle: "Race Complete",
   waitingTitle: "Waiting for runners to finish",

@@ -1,15 +1,18 @@
 import type {
   FinishRacePayload,
   FinishRoomRequestPayload,
+  HoldProgressSnapshot,
   LeaveLiveRacePayload,
   LiveGapChip,
   LiveRaceMachineState,
   LiveRaceMeta,
   LiveRacePathPoint,
+  LiveRaceViewModeState,
   LiveRunnerStanding,
   LiveRunnerStatus,
   MappedLiveRaceError,
   ParsedLiveRaceWsFrame,
+  ProPathsGateState,
   RaceResultRunner,
   RaceResultsPayload,
   ResumableFinishAttempt,
@@ -519,6 +522,85 @@ export function isLeavePartialSaveRetryableFailure(leaveRes: LeaveLiveRacePayloa
   return leaveRes.partialSaveStatus === "failed" && Boolean(leaveRes.partialSaveError?.retryable);
 }
 
+export const HOLD_FINISH_DURATION_MS = 1500;
+export const MIN_ACTIVITY_TRACK_POINTS = 2;
+
+export class InsufficientGpsDataError extends Error {
+  readonly code = "INSUFFICIENT_GPS_DATA";
+  readonly status = 422;
+
+  constructor(pointCount: number) {
+    super(
+      `Not enough GPS data recorded to save your run (${pointCount} GPS point${pointCount === 1 ? "" : "s"} captured; need at least ${MIN_ACTIVITY_TRACK_POINTS}).`
+    );
+    this.name = "InsufficientGpsDataError";
+  }
+}
+
+export function computeHoldProgressState(params: {
+  startedAtMs: number;
+  nowMs: number;
+  durationMs?: number;
+  alreadyCompleted?: boolean;
+}): HoldProgressSnapshot {
+  const durationMs = params.durationMs ?? HOLD_FINISH_DURATION_MS;
+  if (params.alreadyCompleted) {
+    return { progress: 1, isHolding: false, completed: true };
+  }
+  const elapsed = Math.max(0, params.nowMs - params.startedAtMs);
+  const progress = Math.min(1, elapsed / Math.max(1, durationMs));
+  const completed = progress >= 1;
+  return {
+    progress,
+    isHolding: !completed,
+    completed,
+  };
+}
+
+export function resolveLiveRaceViewMode(params: {
+  datasetMode?: string;
+  paramLiveMode?: string;
+  roomSnapshotMode?: string | null;
+  resultsOnlyNotice?: string | null;
+}): LiveRaceViewModeState {
+  const isResultsOnly =
+    params.datasetMode === "resultsOnly" ||
+    params.paramLiveMode === "results_only" ||
+    params.roomSnapshotMode === "results_only" ||
+    Boolean(params.resultsOnlyNotice);
+
+  return {
+    isResultsOnly,
+    showTrackPanel: !isResultsOnly,
+    showProMap: !isResultsOnly,
+    showRankBadge: !isResultsOnly,
+    showMyProgressPanel: isResultsOnly,
+    noticeText:
+      params.resultsOnlyNotice ??
+      "Live positions and map are hidden while a guest is in the race. Complete your run to view official standings.",
+  };
+}
+
+export function resolveProMapGateState(params: {
+  isPro: boolean;
+  isLivePositions: boolean;
+  lockedAfterRefresh: boolean;
+  notAvailable: boolean;
+  isLoading: boolean;
+  hasData: boolean;
+}): ProPathsGateState {
+  if (!params.isLivePositions || params.notAvailable) {
+    return "not_available";
+  }
+  if (!params.isPro || params.lockedAfterRefresh) {
+    return "locked";
+  }
+  if (params.isLoading && !params.hasData) {
+    return "loading";
+  }
+  return "ready";
+}
+
 export function buildRaceClientRunId(): string {
   const token = generateLiveRaceIdempotencyKey().replace(/[^A-Za-z0-9-]/g, "");
   return `race-${token}`.slice(0, 64);
@@ -526,8 +608,7 @@ export function buildRaceClientRunId(): string {
 
 export function buildRaceActivityTrackPoints(
   rawPoints: readonly TrackPointLike[],
-  startedAtMs: number,
-  durationS: number
+  startedAtMs: number
 ): SubmitRaceActivityTrackPoint[] {
   const finitePoints = rawPoints.filter(
     (p) =>
@@ -571,17 +652,6 @@ export function buildRaceActivityTrackPoints(
     });
   }
 
-  if (out.length === 1) {
-    const first = out[0];
-    const endT = Math.max(Math.round((first.t + 1) * 1000) / 1000, Math.max(1, durationS));
-    out.push({
-      lat: first.lat,
-      lng: first.lng,
-      t: endT,
-      ...(first.acc !== undefined ? { acc: first.acc } : {}),
-    });
-  }
-
   return out;
 }
 
@@ -591,6 +661,7 @@ export function createPendingRaceFinishAttempt(params: {
   durationS: number;
   startedAtIso?: string | null;
   endedAtMs?: number;
+  initialStep?: "finish_initial" | "upload_activity";
   trackPoints: readonly TrackPointLike[];
 }): ResumableFinishAttempt {
   const endedAtMs = params.endedAtMs ?? Date.now();
@@ -616,7 +687,7 @@ export function createPendingRaceFinishAttempt(params: {
     duration_s: safeDurationS,
   };
 
-  const track = buildRaceActivityTrackPoints(params.trackPoints, startedAtMs, safeDurationS);
+  const track = buildRaceActivityTrackPoints(params.trackPoints, startedAtMs);
   const activityRequestBody: SubmitRaceActivityPayload = {
     client_run_id: clientRunId,
     activity_type: "run",
@@ -631,7 +702,7 @@ export function createPendingRaceFinishAttempt(params: {
 
   return {
     roomId: params.roomId,
-    step: "finish_initial",
+    step: params.initialStep === "upload_activity" ? "upload_activity" : "finish_initial",
     clientRunId,
     trackPoints: params.trackPoints.map((p) => ({ ...p })),
     firstFinishKey,
@@ -645,11 +716,14 @@ export function createPendingRaceFinishAttempt(params: {
 }
 
 /**
- * Runs the 4-step persistent race finish flow:
- * 1. Attempt state (clientRunId, track, both keys, both bodies) is persisted BEFORE any network call.
- * 2. POST /v1/rooms/:id/finish with { distance_m, duration_s } using firstFinishKey -> status "saving".
- * 3. POST /v1/activities with room_id & full track using Idempotency-Key = clientRunId -> activity_id.
- * 4. POST /v1/rooms/:id/finish again with { activity_id, distance_m, duration_s } using secondFinishKey.
+ * Runs the persistent race finish pipeline:
+ * - Normal hold-to-finish (`step = "finish_initial"`):
+ *   1) Persisted BEFORE any network call.
+ *   2) POST /v1/rooms/:id/finish { distance_m, duration_s } (firstFinishKey -> status "saving").
+ *   3) POST /v1/activities with room_id & full track (Idempotency-Key = clientRunId).
+ *   4) POST /v1/rooms/:id/finish { activity_id, distance_m, duration_s } (secondFinishKey).
+ * - Post-end / finished-room restart (`step = "upload_activity"`):
+ *   Skips Step 2 and executes Step 3 -> Step 4 once cleanly.
  * Resumes from the exact failed step across retries and restarts without creating a second activity.
  */
 export async function runResumableFinishPipeline(params: {
@@ -698,6 +772,9 @@ export async function runResumableFinishPipeline(params: {
 
   if (current.step === "upload_activity") {
     if (!current.activityId) {
+      if (current.activityRequestBody.track.length < MIN_ACTIVITY_TRACK_POINTS) {
+        throw new InsufficientGpsDataError(current.activityRequestBody.track.length);
+      }
       const uploaded = await params.callUploadActivity(
         current.activityRequestBody,
         current.clientRunId
@@ -896,11 +973,38 @@ export function buildShareCardNavigationParams(roomId: string): {
 }
 
 export function mapLiveRaceApiError(err: unknown): MappedLiveRaceError {
-  const candidate = err as { status?: number; code?: string; message?: string } | null;
+  const candidate = err as {
+    status?: number;
+    code?: string;
+    message?: string;
+    details?: Array<{ rule?: string; field?: string; message?: string }>;
+  } | null;
   const status = typeof candidate?.status === "number" ? candidate.status : 0;
   const code = typeof candidate?.code === "string" ? candidate.code.toUpperCase() : "UNKNOWN_ERROR";
   const rawMessage = typeof candidate?.message === "string" ? candidate.message : "";
+  const hasTooFewPointsDetail =
+    Array.isArray(candidate?.details) &&
+    candidate.details.some((d) => d?.rule === "TOO_FEW_POINTS");
 
+  if (
+    code === "INSUFFICIENT_GPS_DATA" ||
+    code === "TOO_FEW_POINTS" ||
+    hasTooFewPointsDetail ||
+    (status === 422 && /minimum is 2|too few points|point\(s\)/i.test(rawMessage))
+  ) {
+    return {
+      code: "INSUFFICIENT_GPS_DATA",
+      status: status || 422,
+      message:
+        rawMessage || "Not enough GPS data recorded to save your run (need at least 2 GPS points).",
+      isProRequired: false,
+      isNotAvailable: false,
+      isNotMember: false,
+      isIdempotencyConflict: false,
+      isInsufficientGpsData: true,
+      canRetrySameKey: false,
+    };
+  }
   if (code === "PRO_REQUIRED") {
     return {
       code,
@@ -910,6 +1014,7 @@ export function mapLiveRaceApiError(err: unknown): MappedLiveRaceError {
       isNotAvailable: false,
       isNotMember: false,
       isIdempotencyConflict: false,
+      isInsufficientGpsData: false,
       canRetrySameKey: false,
     };
   }
@@ -922,6 +1027,7 @@ export function mapLiveRaceApiError(err: unknown): MappedLiveRaceError {
       isNotAvailable: true,
       isNotMember: false,
       isIdempotencyConflict: false,
+      isInsufficientGpsData: false,
       canRetrySameKey: false,
     };
   }
@@ -934,6 +1040,7 @@ export function mapLiveRaceApiError(err: unknown): MappedLiveRaceError {
       isNotAvailable: false,
       isNotMember: true,
       isIdempotencyConflict: false,
+      isInsufficientGpsData: false,
       canRetrySameKey: false,
     };
   }
@@ -946,6 +1053,7 @@ export function mapLiveRaceApiError(err: unknown): MappedLiveRaceError {
       isNotAvailable: false,
       isNotMember: false,
       isIdempotencyConflict: true,
+      isInsufficientGpsData: false,
       canRetrySameKey: false,
     };
   }
@@ -965,6 +1073,7 @@ export function mapLiveRaceApiError(err: unknown): MappedLiveRaceError {
       isNotAvailable: false,
       isNotMember: false,
       isIdempotencyConflict: false,
+      isInsufficientGpsData: false,
       canRetrySameKey: true,
     };
   }
@@ -977,6 +1086,7 @@ export function mapLiveRaceApiError(err: unknown): MappedLiveRaceError {
     isNotAvailable: false,
     isNotMember: false,
     isIdempotencyConflict: false,
+    isInsufficientGpsData: false,
     canRetrySameKey: true,
   };
 }

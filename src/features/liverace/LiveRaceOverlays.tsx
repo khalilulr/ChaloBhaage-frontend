@@ -181,10 +181,21 @@ export interface SavingOverlayProps {
   visible: boolean;
   isSaving: boolean;
   errorMessage: string | null;
+  canRetry?: boolean;
+  isInsufficientGps?: boolean;
   onRetry: () => void;
+  onSkipToResults?: () => void;
 }
 
-export function SavingOverlay({ visible, isSaving, errorMessage, onRetry }: SavingOverlayProps) {
+export function SavingOverlay({
+  visible,
+  isSaving,
+  errorMessage,
+  canRetry = true,
+  isInsufficientGps = false,
+  onRetry,
+  onSkipToResults,
+}: SavingOverlayProps) {
   if (!visible) return null;
 
   return (
@@ -211,21 +222,33 @@ export function SavingOverlay({ visible, isSaving, errorMessage, onRetry }: Savi
                 color={COLORS.textPrimary}
                 style={{ fontFamily: FONT_FAMILIES.headlineBold, textAlign: "center" }}
               >
-                {LIVE_RACE_STRINGS.saveFailedTitle}
+                {isInsufficientGps
+                  ? LIVE_RACE_STRINGS.insufficientGpsTitle
+                  : LIVE_RACE_STRINGS.saveFailedTitle}
               </TelemetryText>
               <TelemetryText
                 variant="bodySm"
                 color={COLORS.textSecondary}
                 style={{ fontSize: 14, textAlign: "center" }}
               >
-                {errorMessage}
+                {isInsufficientGps ? LIVE_RACE_STRINGS.insufficientGpsBody : errorMessage}
               </TelemetryText>
-              <Button
-                label={LIVE_RACE_STRINGS.retryCta}
-                variant="primary"
-                fullWidth
-                onPress={onRetry}
-              />
+              {canRetry ? (
+                <Button
+                  label={LIVE_RACE_STRINGS.retryCta}
+                  variant="primary"
+                  fullWidth
+                  onPress={onRetry}
+                />
+              ) : null}
+              {(!canRetry || isInsufficientGps) && onSkipToResults ? (
+                <Button
+                  label={LIVE_RACE_STRINGS.viewResultsCta}
+                  variant={canRetry ? "secondary" : "primary"}
+                  fullWidth
+                  onPress={onSkipToResults}
+                />
+              ) : null}
             </>
           ) : (
             <>

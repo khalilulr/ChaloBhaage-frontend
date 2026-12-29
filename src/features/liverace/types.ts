@@ -312,5 +312,23 @@ export interface MappedLiveRaceError {
   isNotAvailable: boolean;
   isNotMember: boolean;
   isIdempotencyConflict: boolean;
+  isInsufficientGpsData: boolean;
   canRetrySameKey: boolean;
+}
+
+export type ProPathsGateState = "ready" | "locked" | "not_available" | "loading";
+
+export interface LiveRaceViewModeState {
+  isResultsOnly: boolean;
+  showTrackPanel: boolean;
+  showProMap: boolean;
+  showRankBadge: boolean;
+  showMyProgressPanel: boolean;
+  noticeText: string;
+}
+
+export interface HoldProgressSnapshot {
+  progress: number;
+  isHolding: boolean;
+  completed: boolean;
 }

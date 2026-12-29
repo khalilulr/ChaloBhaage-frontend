@@ -14,6 +14,9 @@ export interface ActiveRaceSession {
   roomId: string;
   code?: string | null;
   guestToken?: string | null;
+  startedAtMs?: number | null;
+  distanceM?: number;
+  trackPoints?: RoutePoint[];
 }
 
 export type PendingRaceFinishStep = "finish_initial" | "upload_activity" | "finish_attach";
@@ -156,6 +159,41 @@ function sanitizeActivity(
     heldCoins: typeof raw.heldCoins === "number" ? raw.heldCoins : undefined,
     rewardReason: raw.rewardReason,
     splitsSec: Array.isArray(raw.splitsSec) ? raw.splitsSec : undefined,
+  };
+}
+
+function sanitizeActiveRaceSession(raw: unknown): ActiveRaceSession | null {
+  if (!raw || typeof raw !== "object") return null;
+  const candidate = raw as Partial<ActiveRaceSession>;
+  if (typeof candidate.roomId !== "string" || !candidate.roomId) return null;
+
+  const trackPoints: RoutePoint[] = Array.isArray(candidate.trackPoints)
+    ? candidate.trackPoints.filter(
+        (pt): pt is RoutePoint =>
+          Boolean(pt) &&
+          typeof pt === "object" &&
+          typeof pt.latitude === "number" &&
+          Number.isFinite(pt.latitude) &&
+          typeof pt.longitude === "number" &&
+          Number.isFinite(pt.longitude) &&
+          typeof pt.timestampMs === "number" &&
+          Number.isFinite(pt.timestampMs)
+      )
+    : [];
+
+  return {
+    roomId: candidate.roomId,
+    code: typeof candidate.code === "string" ? candidate.code : null,
+    guestToken: typeof candidate.guestToken === "string" ? candidate.guestToken : null,
+    startedAtMs:
+      typeof candidate.startedAtMs === "number" && Number.isFinite(candidate.startedAtMs)
+        ? candidate.startedAtMs
+        : null,
+    distanceM:
+      typeof candidate.distanceM === "number" && Number.isFinite(candidate.distanceM)
+        ? candidate.distanceM
+        : 0,
+    trackPoints,
   };
 }
 
@@ -318,23 +356,7 @@ export function migrateStoreState(
       raw.cachedRoomConfig && typeof raw.cachedRoomConfig === "object"
         ? raw.cachedRoomConfig
         : null,
-    activeRaceSession:
-      raw.activeRaceSession &&
-      typeof raw.activeRaceSession === "object" &&
-      typeof (raw.activeRaceSession as Partial<ActiveRaceSession>).roomId === "string" &&
-      Boolean((raw.activeRaceSession as Partial<ActiveRaceSession>).roomId)
-        ? {
-            roomId: (raw.activeRaceSession as ActiveRaceSession).roomId,
-            code:
-              typeof (raw.activeRaceSession as Partial<ActiveRaceSession>).code === "string"
-                ? (raw.activeRaceSession as Partial<ActiveRaceSession>).code
-                : null,
-            guestToken:
-              typeof (raw.activeRaceSession as Partial<ActiveRaceSession>).guestToken === "string"
-                ? (raw.activeRaceSession as Partial<ActiveRaceSession>).guestToken
-                : null,
-          }
-        : null,
+    activeRaceSession: sanitizeActiveRaceSession(raw.activeRaceSession),
     pendingRaceFinish: sanitizePendingRaceFinish(raw.pendingRaceFinish),
     cachedRaceResults:
       raw.cachedRaceResults &&

@@ -19,6 +19,7 @@ import type {
   LiveRaceDatasetMode,
   LiveRaceMachineState,
   MappedLiveRaceError,
+  ProPathsGateState,
   RacePathsPayload,
   RaceResultsPayload,
   TrackPointLike,
@@ -30,6 +31,7 @@ import {
   isLeavePartialSaveRetryableFailure,
   mapLiveRaceApiError,
   resolveLeaveDestination,
+  resolveProMapGateState,
 } from "./liveRaceLogic";
 import { parseAndMapRaceResultsDto, parseLiveRaceWsFrame } from "./schemas";
 import type { MappedRaceError, RoomStatePayload, WsConnectionStatus } from "../race/types";
@@ -170,10 +172,15 @@ export function useLiveRaceStream(
       }));
       if (snap.status === "live" || snap.status === "running" || snap.status === "countdown") {
         const existing = useAppStore.getState().activeRaceSession;
+        const sameRoom = existing?.roomId === snap.roomId ? existing : null;
         setActiveRaceSession({
           roomId: snap.roomId,
           code: snap.code,
-          guestToken: existing?.guestToken ?? null,
+          guestToken: sameRoom?.guestToken ?? null,
+          startedAtMs:
+            sameRoom?.startedAtMs ?? (snap.goAt ? Date.parse(snap.goAt) || Date.now() : Date.now()),
+          distanceM: sameRoom?.distanceM ?? 0,
+          trackPoints: sameRoom?.trackPoints ?? [],
         });
       }
     } catch (err) {
@@ -312,8 +319,6 @@ export function useLiveRaceStream(
   };
 }
 
-export type ProPathsGateState = "ready" | "locked" | "not_available" | "loading";
-
 export function useProLivePaths(params: {
   roomId: string | null;
   isPro: boolean;
@@ -373,14 +378,14 @@ export function useProLivePaths(params: {
     },
   });
 
-  const gateState: ProPathsGateState =
-    !params.isLivePositions || notAvailable
-      ? "not_available"
-      : !params.isPro || lockedAfterRefresh
-        ? "locked"
-        : query.isLoading && !query.data
-          ? "loading"
-          : "ready";
+  const gateState: ProPathsGateState = resolveProMapGateState({
+    isPro: params.isPro,
+    isLivePositions: params.isLivePositions,
+    lockedAfterRefresh,
+    notAvailable,
+    isLoading: query.isLoading,
+    hasData: Boolean(query.data),
+  });
 
   return {
     gateState,
@@ -394,6 +399,7 @@ export interface StartFinishAttemptInput {
   distanceM: number;
   durationS: number;
   startedAtIso?: string | null;
+  initialStep?: "finish_initial" | "upload_activity";
   trackPoints: readonly TrackPointLike[];
 }
 
@@ -407,7 +413,7 @@ export function useFinishLiveRace(
   const setPendingRaceFinish = useAppStore((s) => s.setPendingRaceFinish);
   const setActiveRaceSession = useAppStore((s) => s.setActiveRaceSession);
   const [mappedError, setMappedError] = useState<MappedLiveRaceError | null>(null);
-  const inFlightRef = useRef(false);
+  const inFlightPromiseRef = useRef<Promise<FinishRacePayload | null> | null>(null);
 
   const mutation = useMutation<FinishRacePayload, Error, void>({
     mutationFn: async () => {
@@ -439,34 +445,60 @@ export function useFinishLiveRace(
 
   const finishOrRetry = useCallback(
     async (liveInput?: StartFinishAttemptInput): Promise<FinishRacePayload | null> => {
-      const targetRoomId = roomId ?? "mock_room";
-      if (inFlightRef.current) return null;
-      inFlightRef.current = true;
-      try {
-        // Persist client_run_id, track, BOTH keys, and BOTH request bodies BEFORE any network call.
-        const currentStored = useAppStore.getState().pendingRaceFinish;
-        const matchingPending =
-          currentStored && currentStored.roomId === targetRoomId ? currentStored : null;
-
-        if (!matchingPending) {
-          const newAttempt = createPendingRaceFinishAttempt({
-            roomId: targetRoomId,
-            distanceM: liveInput?.distanceM ?? 0,
-            durationS: liveInput?.durationS ?? 1,
-            startedAtIso: liveInput?.startedAtIso ?? null,
-            trackPoints: liveInput?.trackPoints ?? [],
-          });
-          setPendingRaceFinish(newAttempt);
-        }
-
-        return await mutation.mutateAsync();
-      } catch {
-        return null;
-      } finally {
-        inFlightRef.current = false;
+      // If a finish is already in progress, continue that exact in-flight attempt cleanly.
+      if (inFlightPromiseRef.current) {
+        return await inFlightPromiseRef.current;
       }
+
+      const targetRoomId = roomId ?? "mock_room";
+      const run = (async (): Promise<FinishRacePayload | null> => {
+        try {
+          // Persist client_run_id, track, BOTH keys, and BOTH request bodies BEFORE any network call.
+          const currentStored = useAppStore.getState().pendingRaceFinish;
+          const matchingPending =
+            currentStored && currentStored.roomId === targetRoomId ? currentStored : null;
+
+          if (!matchingPending) {
+            const newAttempt = createPendingRaceFinishAttempt({
+              roomId: targetRoomId,
+              distanceM: liveInput?.distanceM ?? 0,
+              durationS: liveInput?.durationS ?? 1,
+              startedAtIso: liveInput?.startedAtIso ?? null,
+              initialStep: liveInput?.initialStep ?? "finish_initial",
+              trackPoints: liveInput?.trackPoints ?? [],
+            });
+            setPendingRaceFinish(newAttempt);
+          }
+
+          return await mutation.mutateAsync();
+        } catch {
+          return null;
+        } finally {
+          inFlightPromiseRef.current = null;
+        }
+      })();
+
+      inFlightPromiseRef.current = run;
+      return await run;
     },
     [mutation, roomId, setPendingRaceFinish]
+  );
+
+  const dismissPendingToResults = useCallback(() => {
+    setPendingRaceFinish(null);
+    setActiveRaceSession(null);
+    setMappedError(null);
+  }, [setActiveRaceSession, setPendingRaceFinish]);
+
+  const checkFinishedRoomStatus = useCallback(
+    async (targetRoomId: string): Promise<RaceResultsPayload | null> => {
+      try {
+        return await activeService.fetchResults(targetRoomId);
+      } catch {
+        return null;
+      }
+    },
+    [activeService]
   );
 
   const hasPersistedRetryForRoom = Boolean(
@@ -477,6 +509,8 @@ export function useFinishLiveRace(
 
   return {
     finishOrRetry,
+    checkFinishedRoomStatus,
+    dismissPendingToResults,
     hasPersistedRetryForRoom,
     currentFinishStep:
       roomId && pendingRaceFinish && pendingRaceFinish.roomId === roomId

@@ -6,8 +6,7 @@ import { Button, Card, TelemetryText } from "@/components";
 import { COLORS, FONT_FAMILIES, RADII, SPACING } from "@/theme/tokens";
 import { normalizePathsToSvg } from "./liveRaceLogic";
 import { LIVE_RACE_STRINGS } from "./strings";
-import type { RunnerPathSeries } from "./types";
-import type { ProPathsGateState } from "./useLiveRace";
+import type { ProPathsGateState, RunnerPathSeries } from "./types";
 
 export interface ProMapPanelProps {
   isPro: boolean;

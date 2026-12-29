@@ -5,7 +5,11 @@ import { MaterialIcons } from "@expo/vector-icons";
 import Svg, { Circle } from "react-native-svg";
 import { TelemetryText } from "@/components";
 import { COLORS, FONT_FAMILIES, RADII, SPACING } from "@/theme/tokens";
-import { formatDistanceKmValue } from "./liveRaceLogic";
+import {
+  computeHoldProgressState,
+  formatDistanceKmValue,
+  HOLD_FINISH_DURATION_MS,
+} from "./liveRaceLogic";
 import { LIVE_RACE_STRINGS } from "./strings";
 
 export interface LiveTelemetryFooterProps {
@@ -18,7 +22,6 @@ export interface LiveTelemetryFooterProps {
   onCompleteHoldFinish: () => void;
 }
 
-const HOLD_DURATION_MS = 1500;
 const RING_RADIUS = 11;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
@@ -58,10 +61,14 @@ export function LiveTelemetryFooter({
     setHoldProgress(0);
 
     holdTimerRef.current = setInterval(() => {
-      const elapsed = Date.now() - holdStartMsRef.current;
-      const pct = Math.min(1, elapsed / HOLD_DURATION_MS);
-      setHoldProgress(pct);
-      if (pct >= 1 && !completedRef.current) {
+      const snap = computeHoldProgressState({
+        startedAtMs: holdStartMsRef.current,
+        nowMs: Date.now(),
+        durationMs: HOLD_FINISH_DURATION_MS,
+        alreadyCompleted: completedRef.current,
+      });
+      setHoldProgress(snap.progress);
+      if (snap.completed && !completedRef.current) {
         completedRef.current = true;
         stopHoldTimer();
         setIsHolding(false);
