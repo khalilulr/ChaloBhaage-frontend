@@ -6,14 +6,59 @@ import type {
   LevelSummary,
   PaceUnit,
   PendingActivityUpload,
+  RoutePoint,
 } from "../types/domain";
 
-export const APP_STORE_VERSION = 6;
+export const APP_STORE_VERSION = 7;
 
 export interface ActiveRaceSession {
   roomId: string;
   code?: string | null;
   guestToken?: string | null;
+  startedAtMs?: number | null;
+  distanceM?: number;
+  trackPoints?: RoutePoint[];
+}
+
+export type PendingRaceFinishStep = "finish_initial" | "upload_activity" | "finish_attach";
+
+export interface PersistedFinishRoomBody {
+  distance_m: number;
+  duration_s: number;
+  activity_id?: string;
+}
+
+export interface PersistedRaceTrackPoint {
+  lat: number;
+  lng: number;
+  t: number;
+  acc?: number;
+}
+
+export interface PersistedSubmitActivityBody {
+  client_run_id: string;
+  activity_type: "run" | "walk";
+  started_at: string;
+  ended_at: string;
+  duration_s: number;
+  reported_distance_m: number;
+  distance_m: number;
+  room_id: string;
+  track: PersistedRaceTrackPoint[];
+}
+
+export interface PendingRaceFinishAttempt {
+  roomId: string;
+  step: PendingRaceFinishStep;
+  clientRunId: string;
+  trackPoints: RoutePoint[];
+  firstFinishKey: string;
+  firstFinishBody: PersistedFinishRoomBody;
+  activityRequestBody: PersistedSubmitActivityBody;
+  secondFinishKey: string;
+  secondFinishBody: PersistedFinishRoomBody;
+  activityId: string | null;
+  createdAtMs: number;
 }
 
 export function createDeviceId(): string {
@@ -75,6 +120,8 @@ export interface PersistedAppSlice {
   cachedActivityDetails: Record<string, unknown>;
   pendingActivityUploads: PendingActivityUpload[];
   activeRaceSession: ActiveRaceSession | null;
+  pendingRaceFinish: PendingRaceFinishAttempt | null;
+  cachedRaceResults: Record<string, unknown>;
   pendingRedirect: { pathname: string; params?: Record<string, string> } | null;
 }
 
@@ -121,9 +168,95 @@ function sanitizeActivity(
   };
 }
 
+function sanitizeActiveRaceSession(raw: unknown): ActiveRaceSession | null {
+  if (!raw || typeof raw !== "object") return null;
+  const candidate = raw as Partial<ActiveRaceSession>;
+  if (typeof candidate.roomId !== "string" || !candidate.roomId) return null;
+
+  const trackPoints: RoutePoint[] = Array.isArray(candidate.trackPoints)
+    ? candidate.trackPoints.filter(
+        (pt): pt is RoutePoint =>
+          Boolean(pt) &&
+          typeof pt === "object" &&
+          typeof pt.latitude === "number" &&
+          Number.isFinite(pt.latitude) &&
+          typeof pt.longitude === "number" &&
+          Number.isFinite(pt.longitude) &&
+          typeof pt.timestampMs === "number" &&
+          Number.isFinite(pt.timestampMs)
+      )
+    : [];
+
+  return {
+    roomId: candidate.roomId,
+    code: typeof candidate.code === "string" ? candidate.code : null,
+    guestToken: typeof candidate.guestToken === "string" ? candidate.guestToken : null,
+    startedAtMs:
+      typeof candidate.startedAtMs === "number" && Number.isFinite(candidate.startedAtMs)
+        ? candidate.startedAtMs
+        : null,
+    distanceM:
+      typeof candidate.distanceM === "number" && Number.isFinite(candidate.distanceM)
+        ? candidate.distanceM
+        : 0,
+    trackPoints,
+  };
+}
+
+function sanitizePendingRaceFinish(raw: unknown): PendingRaceFinishAttempt | null {
+  if (!raw || typeof raw !== "object") return null;
+  const candidate = raw as Partial<PendingRaceFinishAttempt>;
+  if (
+    typeof candidate.roomId !== "string" ||
+    !candidate.roomId ||
+    typeof candidate.clientRunId !== "string" ||
+    !candidate.clientRunId ||
+    typeof candidate.firstFinishKey !== "string" ||
+    !candidate.firstFinishKey ||
+    typeof candidate.secondFinishKey !== "string" ||
+    !candidate.secondFinishKey ||
+    !candidate.firstFinishBody ||
+    typeof candidate.firstFinishBody.distance_m !== "number" ||
+    typeof candidate.firstFinishBody.duration_s !== "number" ||
+    !candidate.secondFinishBody ||
+    typeof candidate.secondFinishBody.distance_m !== "number" ||
+    typeof candidate.secondFinishBody.duration_s !== "number" ||
+    !candidate.activityRequestBody ||
+    typeof candidate.activityRequestBody.client_run_id !== "string" ||
+    !Array.isArray(candidate.activityRequestBody.track)
+  ) {
+    return null;
+  }
+
+  const validStep: PendingRaceFinishStep =
+    candidate.step === "upload_activity" || candidate.step === "finish_attach"
+      ? candidate.step
+      : "finish_initial";
+  const activityId =
+    typeof candidate.activityId === "string" && candidate.activityId ? candidate.activityId : null;
+
+  return {
+    roomId: candidate.roomId,
+    step: validStep === "finish_attach" && !activityId ? "upload_activity" : validStep,
+    clientRunId: candidate.clientRunId,
+    trackPoints: Array.isArray(candidate.trackPoints) ? candidate.trackPoints : [],
+    firstFinishKey: candidate.firstFinishKey,
+    firstFinishBody: candidate.firstFinishBody,
+    activityRequestBody: candidate.activityRequestBody,
+    secondFinishKey: candidate.secondFinishKey,
+    secondFinishBody: candidate.secondFinishBody,
+    activityId,
+    createdAtMs:
+      typeof candidate.createdAtMs === "number" && Number.isFinite(candidate.createdAtMs)
+        ? candidate.createdAtMs
+        : Date.now(),
+  };
+}
+
 /**
- * Safely migrates persisted Zustand payloads from v0/v1 (pre-guest-recorder)
- * up to v2 without losing existing `guestData`, runs, or auth flags.
+ * Safely migrates persisted Zustand payloads from v0..v6 (including either
+ * live-race v6 or activity-tracking v6) up to v7 without losing existing
+ * `guestData`, runs, auth flags, pending finish attempts, or queued uploads.
  */
 export function migrateStoreState(
   persisted: unknown,
@@ -277,22 +410,13 @@ export function migrateStoreState(
         ? (raw.cachedActivityDetails as Record<string, unknown>)
         : {},
     pendingActivityUploads,
-    activeRaceSession:
-      raw.activeRaceSession &&
-      typeof raw.activeRaceSession === "object" &&
-      typeof (raw.activeRaceSession as Partial<ActiveRaceSession>).roomId === "string" &&
-      Boolean((raw.activeRaceSession as Partial<ActiveRaceSession>).roomId)
-        ? {
-            roomId: (raw.activeRaceSession as ActiveRaceSession).roomId,
-            code:
-              typeof (raw.activeRaceSession as Partial<ActiveRaceSession>).code === "string"
-                ? (raw.activeRaceSession as Partial<ActiveRaceSession>).code
-                : null,
-            guestToken:
-              typeof (raw.activeRaceSession as Partial<ActiveRaceSession>).guestToken === "string"
-                ? (raw.activeRaceSession as Partial<ActiveRaceSession>).guestToken
-                : null,
-          }
-        : null,
+    activeRaceSession: sanitizeActiveRaceSession(raw.activeRaceSession),
+    pendingRaceFinish: sanitizePendingRaceFinish(raw.pendingRaceFinish),
+    cachedRaceResults:
+      raw.cachedRaceResults &&
+      typeof raw.cachedRaceResults === "object" &&
+      !Array.isArray(raw.cachedRaceResults)
+        ? (raw.cachedRaceResults as Record<string, unknown>)
+        : {},
   };
 }

@@ -6,6 +6,7 @@ import {
   type StyleProp,
   type ViewStyle,
 } from "react-native";
+import { MaterialIcons } from "@expo/vector-icons";
 import { COLORS, MIN_TOUCH_TARGET, RADII } from "@/theme/tokens";
 import { TelemetryText } from "./TelemetryText";
 
@@ -124,13 +125,29 @@ export function Button({
         <ActivityIndicator size="small" color={palette.text} />
       ) : (
         <>
-          {leftIcon}
+          {typeof leftIcon === "string" ? (
+            <MaterialIcons
+              name={leftIcon as React.ComponentProps<typeof MaterialIcons>["name"]}
+              size={18}
+              color={palette.text}
+            />
+          ) : (
+            leftIcon
+          )}
           {label ? (
             <TelemetryText variant="bodyMd" color={palette.text} style={{ fontWeight: "700" }}>
               {label}
             </TelemetryText>
           ) : null}
-          {rightIcon}
+          {typeof rightIcon === "string" ? (
+            <MaterialIcons
+              name={rightIcon as React.ComponentProps<typeof MaterialIcons>["name"]}
+              size={18}
+              color={palette.text}
+            />
+          ) : (
+            rightIcon
+          )}
         </>
       )}
     </Pressable>

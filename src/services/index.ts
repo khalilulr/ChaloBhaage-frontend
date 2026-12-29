@@ -67,6 +67,8 @@ export {
 } from "./race";
 export type { MockRaceDatasetBundle, RaceService } from "./race";
 
+export { createMockLiveRaceService, liveRaceService } from "./liveRace";
+export type { LiveRaceService, MockLiveRaceDatasetBundle } from "./liveRace";
 export { createMockShareService, shareService } from "./share";
 export type { MockShareDatasetBundle, ShareService } from "./share";
 

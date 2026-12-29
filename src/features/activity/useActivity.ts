@@ -83,7 +83,7 @@ export function useActivityUploadQueue() {
     async (upload: PendingActivityUpload): Promise<SubmitActivityResult> => {
       enqueuePendingUpload(upload);
       try {
-        const result = await activitiesService.submitActivity(upload);
+        const result = await activitiesService.submitQueuedActivity(upload);
         removePendingUpload(upload.clientRunId);
         invalidatePostUploadQueries();
         return result;

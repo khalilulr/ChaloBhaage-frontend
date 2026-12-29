@@ -49,6 +49,33 @@ export interface UpdateActivityMetadataInput {
   note: string | null;
 }
 
+export interface SubmitActivityTrackPointDto {
+  lat: number;
+  lng: number;
+  t: number;
+  acc?: number;
+  alt?: number;
+}
+
+export interface SubmitActivityRequestDto {
+  client_run_id: string;
+  activity_type: ActivityType;
+  started_at: string;
+  ended_at: string;
+  duration_s?: number;
+  reported_distance_m?: number;
+  distance_m?: number;
+  steps?: number;
+  source?: string;
+  room_id?: string | null;
+  device_model?: string | null;
+  app_version?: string | null;
+  mock_location?: boolean | null;
+  track?: SubmitActivityTrackPointDto[];
+}
+
+export type { SubmitActivityResult };
+
 async function resolveActivityAccessToken(): Promise<string | undefined> {
   const state = useAppStore.getState();
   if (state.isAuthenticated && state.accessToken) {
@@ -68,7 +95,35 @@ export const activitiesService = {
     return parseAndMapActivityConfigDto(raw);
   },
 
-  async submitActivity(upload: PendingActivityUpload): Promise<SubmitActivityResult> {
+  /**
+   * Shared activity submission endpoint used by solo runs and live multiplayer races.
+   * Always sends Idempotency-Key equal to `body.client_run_id` so retries never duplicate activities.
+   */
+  async submitActivity(
+    body: SubmitActivityRequestDto,
+    opts?: { idempotencyKey?: string; overrideAccessToken?: string | null }
+  ): Promise<{ activityId: string; status: string; estimatedCoins: number }> {
+    const key = opts?.idempotencyKey ?? body.client_run_id;
+    const raw = await apiClient.request<{
+      activity_id: string;
+      status: string;
+      estimated_coins?: number;
+    }>("/v1/activities", {
+      method: "POST",
+      overrideAccessToken: opts?.overrideAccessToken ?? undefined,
+      headers: {
+        "Idempotency-Key": key,
+      },
+      body,
+    });
+    return {
+      activityId: String(raw.activity_id ?? ""),
+      status: String(raw.status ?? "pending"),
+      estimatedCoins: typeof raw.estimated_coins === "number" ? raw.estimated_coins : 0,
+    };
+  },
+
+  async submitQueuedActivity(upload: PendingActivityUpload): Promise<SubmitActivityResult> {
     const token = await resolveActivityAccessToken();
     const body = buildActivityUploadWireBody(upload);
     const raw = await apiClient.request<unknown>("/v1/activities", {
@@ -107,7 +162,6 @@ export const activitiesService = {
     });
     return parseAndMapEnrichedActivityDetailDto(raw);
   },
-
   async listActivities(params: ListActivitiesParams = {}): Promise<ActivityHistoryPage> {
     const query = buildQuery({
       type: params.type,

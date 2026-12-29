@@ -347,10 +347,61 @@ test("PATCH metadata validation and share disabled messages validate cleanly", (
   assert.equal(formatShareDisabledReasonText("rejected"), "Rejected activities cannot be shared.");
 });
 
-test("store migration upgrades v5 payload with walk/treadmill drafts and pendingActivityUploads cleanly", () => {
-  assert.ok(APP_STORE_VERSION >= 6);
-  const migrated = migrateStoreState(
+test("store migration upgrades v5 and both v6 schemas (live-race v6 and activity-tracking v6) cleanly to v7", () => {
+  assert.equal(APP_STORE_VERSION, 7);
+
+  // Path A: install previously on live-race APP_STORE_VERSION = 6
+  const fromLiveRaceV6 = migrateStoreState(
     {
+      isAuthenticated: true,
+      accessToken: "tok_live",
+      activeRaceSession: {
+        roomId: "room_99",
+        code: "RACE1234",
+        startedAtMs: 1700000000000,
+        distanceM: 1250,
+        trackPoints: [{ latitude: 12.97, longitude: 77.59, timestampMs: 1700000001000 }],
+      },
+      pendingRaceFinish: {
+        roomId: "room_99",
+        step: "upload_activity",
+        clientRunId: "race-run-999999",
+        trackPoints: [],
+        firstFinishKey: "k1",
+        firstFinishBody: { distance_m: 1250, duration_s: 360 },
+        activityRequestBody: {
+          client_run_id: "race-run-999999",
+          activity_type: "run",
+          started_at: "2026-12-29T10:00:00.000Z",
+          ended_at: "2026-12-29T10:06:00.000Z",
+          duration_s: 360,
+          reported_distance_m: 1250,
+          distance_m: 1250,
+          room_id: "room_99",
+          track: [],
+        },
+        secondFinishKey: "k2",
+        secondFinishBody: { distance_m: 1250, duration_s: 360 },
+        activityId: null,
+        createdAtMs: 1000,
+      },
+      cachedRaceResults: { room_99: { status: "ready" } },
+    },
+    6
+  );
+
+  assert.equal(fromLiveRaceV6.activeRaceSession?.roomId, "room_99");
+  assert.equal(fromLiveRaceV6.activeRaceSession?.distanceM, 1250);
+  assert.equal(fromLiveRaceV6.pendingRaceFinish?.step, "upload_activity");
+  assert.ok(fromLiveRaceV6.cachedRaceResults?.room_99);
+  assert.equal(fromLiveRaceV6.cachedActivityConfig, null);
+  assert.deepEqual(fromLiveRaceV6.cachedActivityDetails, {});
+  assert.deepEqual(fromLiveRaceV6.pendingActivityUploads, []);
+
+  // Path B: install previously on activity-tracking APP_STORE_VERSION = 6
+  const fromActivityV6 = migrateStoreState(
+    {
+      isGuestMode: true,
       activeRunDraft: {
         id: "tm-12345678",
         type: "treadmill",
@@ -382,15 +433,21 @@ test("store migration upgrades v5 payload with walk/treadmill drafts and pending
           retryCount: 1,
         },
       ],
+      cachedActivityConfig: { countdown_s: 3 },
+      cachedActivityDetails: { a_1: { id: "a_1" } },
     },
-    5
+    6
   );
 
-  assert.equal(migrated.activeRunDraft?.type, "treadmill");
-  assert.equal(migrated.activeRunDraft?.steps, 2700);
-  assert.equal(migrated.activeRunDraft?.timeManuallyEdited, true);
-  assert.equal(migrated.pendingActivityUploads?.length, 1);
-  assert.equal(migrated.pendingActivityUploads?.[0].clientRunId, "walk-abc12345");
+  assert.equal(fromActivityV6.activeRunDraft?.type, "treadmill");
+  assert.equal(fromActivityV6.activeRunDraft?.steps, 2700);
+  assert.equal(fromActivityV6.activeRunDraft?.timeManuallyEdited, true);
+  assert.equal(fromActivityV6.pendingActivityUploads?.length, 1);
+  assert.equal(fromActivityV6.pendingActivityUploads?.[0].clientRunId, "walk-abc12345");
+  assert.ok(fromActivityV6.cachedActivityConfig);
+  assert.ok(fromActivityV6.cachedActivityDetails?.a_1);
+  assert.equal(fromActivityV6.pendingRaceFinish, null);
+  assert.deepEqual(fromActivityV6.cachedRaceResults, {});
 });
 
 test("Activity Tracking mocks cover all 7 required scenarios and no UI component imports mocks", () => {
