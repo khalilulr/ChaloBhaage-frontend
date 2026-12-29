@@ -129,10 +129,22 @@ export interface RouteParamMap {
   };
   [ROUTES.liveMultiplayerRace]: {
     roomId?: string;
+    room_id?: string;
     code?: string;
     liveMode?: "live" | "results_only";
+    dataset?: string;
   };
-  [ROUTES.createShareCard]: { type?: "run" | "walk" | "treadmill" | "race" };
+  [ROUTES.raceResultsPodium]: {
+    room_id?: string;
+    roomId?: string;
+    dataset?: string;
+  };
+  [ROUTES.createShareCard]: {
+    type?: "run" | "walk" | "treadmill" | "race";
+    room_id?: string;
+    activity_id?: string;
+    race_id?: string;
+  };
   [ROUTES.premiumPaywall]: { state?: "manage" | "upsell" };
 }
 

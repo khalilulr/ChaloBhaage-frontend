@@ -7,12 +7,21 @@ import type {
   PaceUnit,
 } from "../types/domain";
 
-export const APP_STORE_VERSION = 4;
+export const APP_STORE_VERSION = 5;
 
 export interface ActiveRaceSession {
   roomId: string;
   code?: string | null;
   guestToken?: string | null;
+}
+
+export interface PendingRaceFinishAttempt {
+  roomId: string;
+  idempotencyKey: string;
+  distanceM: number;
+  durationS: number;
+  activityId: string | null;
+  createdAtMs: number;
 }
 
 export function createDeviceId(): string {
@@ -69,6 +78,8 @@ export interface PersistedAppSlice {
   cachedWallet: unknown | null;
   cachedRoomConfig: unknown | null;
   activeRaceSession: ActiveRaceSession | null;
+  pendingRaceFinish: PendingRaceFinishAttempt | null;
+  cachedRaceResults: Record<string, unknown>;
   pendingRedirect: { pathname: string; params?: Record<string, string> } | null;
 }
 
@@ -241,5 +252,37 @@ export function migrateStoreState(
                 : null,
           }
         : null,
+    pendingRaceFinish:
+      raw.pendingRaceFinish &&
+      typeof raw.pendingRaceFinish === "object" &&
+      typeof (raw.pendingRaceFinish as Partial<PendingRaceFinishAttempt>).roomId === "string" &&
+      typeof (raw.pendingRaceFinish as Partial<PendingRaceFinishAttempt>).idempotencyKey ===
+        "string" &&
+      typeof (raw.pendingRaceFinish as Partial<PendingRaceFinishAttempt>).distanceM === "number" &&
+      typeof (raw.pendingRaceFinish as Partial<PendingRaceFinishAttempt>).durationS === "number"
+        ? {
+            roomId: (raw.pendingRaceFinish as PendingRaceFinishAttempt).roomId,
+            idempotencyKey: (raw.pendingRaceFinish as PendingRaceFinishAttempt).idempotencyKey,
+            distanceM: (raw.pendingRaceFinish as PendingRaceFinishAttempt).distanceM,
+            durationS: (raw.pendingRaceFinish as PendingRaceFinishAttempt).durationS,
+            activityId:
+              typeof (raw.pendingRaceFinish as Partial<PendingRaceFinishAttempt>).activityId ===
+              "string"
+                ? ((raw.pendingRaceFinish as Partial<PendingRaceFinishAttempt>).activityId ?? null)
+                : null,
+            createdAtMs:
+              typeof (raw.pendingRaceFinish as Partial<PendingRaceFinishAttempt>).createdAtMs ===
+              "number"
+                ? ((raw.pendingRaceFinish as Partial<PendingRaceFinishAttempt>).createdAtMs ??
+                  Date.now())
+                : Date.now(),
+          }
+        : null,
+    cachedRaceResults:
+      raw.cachedRaceResults &&
+      typeof raw.cachedRaceResults === "object" &&
+      !Array.isArray(raw.cachedRaceResults)
+        ? (raw.cachedRaceResults as Record<string, unknown>)
+        : {},
   };
 }
