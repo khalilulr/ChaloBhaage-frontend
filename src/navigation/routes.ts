@@ -94,6 +94,8 @@ export interface RouteParamMap {
   };
   [ROUTES.appealStatus]: { id?: string; activityId?: string };
   [ROUTES.liveRunTracking]: { resume?: string; levelId?: string; levelOrder?: string };
+  [ROUTES.liveWalkTracking]: { resume?: string };
+  [ROUTES.liveTreadmill]: { resume?: string };
   [ROUTES.celebrationLevelCleared]: {
     clearedOrder?: string;
     nextOrder?: string;

@@ -26,13 +26,16 @@ export function haversineDistanceKm(a: RoutePoint, b: RoutePoint): number {
  */
 export function evaluateGpsStep(
   previousPoint: RoutePoint | undefined,
-  nextPoint: RoutePoint
+  nextPoint: RoutePoint,
+  gpsThresholds?: { goodMaxAccuracyM: number; weakMaxAccuracyM: number }
 ): { accepted: boolean; deltaKm: number; signal: GpsSignalQuality } {
-  const accuracy = nextPoint.accuracyM ?? 10;
+  const goodMax = gpsThresholds?.goodMaxAccuracyM ?? 15;
+  const weakMax = gpsThresholds?.weakMaxAccuracyM ?? MAX_ACCEPTED_ACCURACY_M;
+  const accuracy = nextPoint.accuracyM ?? goodMax;
   const signal: GpsSignalQuality =
-    accuracy <= 15 ? "good" : accuracy <= MAX_ACCEPTED_ACCURACY_M ? "weak" : "lost";
+    accuracy <= goodMax ? "good" : accuracy <= weakMax ? "weak" : "lost";
 
-  if (accuracy > MAX_ACCEPTED_ACCURACY_M) {
+  if (accuracy > weakMax) {
     return { accepted: false, deltaKm: 0, signal };
   }
 

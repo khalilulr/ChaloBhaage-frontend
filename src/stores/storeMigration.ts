@@ -5,9 +5,10 @@ import type {
   DistanceUnit,
   LevelSummary,
   PaceUnit,
+  PendingActivityUpload,
 } from "../types/domain";
 
-export const APP_STORE_VERSION = 5;
+export const APP_STORE_VERSION = 6;
 
 export interface ActiveRaceSession {
   roomId: string;
@@ -70,6 +71,9 @@ export interface PersistedAppSlice {
   cachedRoomConfig: unknown | null;
   cachedShareCards: unknown | null;
   cachedShareConfig: unknown | null;
+  cachedActivityConfig: unknown | null;
+  cachedActivityDetails: Record<string, unknown>;
+  pendingActivityUploads: PendingActivityUpload[];
   activeRaceSession: ActiveRaceSession | null;
   pendingRedirect: { pathname: string; params?: Record<string, string> } | null;
 }
@@ -155,6 +159,10 @@ export function migrateStoreState(
     rawDraft && typeof rawDraft.id === "string" && typeof rawDraft.startedAt === "string"
       ? {
           id: rawDraft.id,
+          type:
+            rawDraft.type === "walk" || rawDraft.type === "treadmill" || rawDraft.type === "run"
+              ? rawDraft.type
+              : "run",
           startedAt: rawDraft.startedAt,
           status: rawDraft.status === "paused" ? "paused" : "running",
           accumulatedActiveSec:
@@ -164,8 +172,32 @@ export function migrateStoreState(
           routePoints: Array.isArray(rawDraft.routePoints) ? rawDraft.routePoints : [],
           currentPaceSecPerKm:
             typeof rawDraft.currentPaceSecPerKm === "number" ? rawDraft.currentPaceSecPerKm : null,
+          steps: typeof rawDraft.steps === "number" ? rawDraft.steps : undefined,
+          consoleDistanceKm:
+            typeof rawDraft.consoleDistanceKm === "number" ? rawDraft.consoleDistanceKm : null,
+          timeManuallyEdited: Boolean(rawDraft.timeManuallyEdited),
+          distanceSource:
+            rawDraft.distanceSource === "sensor" ||
+            rawDraft.distanceSource === "console" ||
+            rawDraft.distanceSource === "gps"
+              ? rawDraft.distanceSource
+              : undefined,
         }
       : null;
+
+  const rawPendingUploads = Array.isArray(raw.pendingActivityUploads)
+    ? (raw.pendingActivityUploads as Partial<PendingActivityUpload>[])
+    : [];
+  const pendingActivityUploads: PendingActivityUpload[] = rawPendingUploads.filter(
+    (item): item is PendingActivityUpload =>
+      Boolean(
+        item &&
+        typeof item.clientRunId === "string" &&
+        item.clientRunId.length >= 8 &&
+        typeof item.startedAt === "string" &&
+        typeof item.durationS === "number"
+      )
+  );
 
   const rawNudge = (raw.upgradeNudge as Partial<UpgradeNudgeSlice> | undefined) ?? {};
   const upgradeNudge: UpgradeNudgeSlice = {
@@ -234,6 +266,17 @@ export function migrateStoreState(
       raw.cachedShareConfig && typeof raw.cachedShareConfig === "object"
         ? raw.cachedShareConfig
         : null,
+    cachedActivityConfig:
+      raw.cachedActivityConfig && typeof raw.cachedActivityConfig === "object"
+        ? raw.cachedActivityConfig
+        : null,
+    cachedActivityDetails:
+      raw.cachedActivityDetails &&
+      typeof raw.cachedActivityDetails === "object" &&
+      !Array.isArray(raw.cachedActivityDetails)
+        ? (raw.cachedActivityDetails as Record<string, unknown>)
+        : {},
+    pendingActivityUploads,
     activeRaceSession:
       raw.activeRaceSession &&
       typeof raw.activeRaceSession === "object" &&

@@ -24,6 +24,7 @@ export interface RoutePoint {
 
 export interface ActiveRunDraft {
   id: string;
+  type?: ActivityType;
   startedAt: string;
   status: "running" | "paused";
   accumulatedActiveSec: number;
@@ -31,6 +32,28 @@ export interface ActiveRunDraft {
   distanceKm: number;
   routePoints: RoutePoint[];
   currentPaceSecPerKm: number | null;
+  steps?: number;
+  consoleDistanceKm?: number | null;
+  timeManuallyEdited?: boolean;
+  distanceSource?: "gps" | "sensor" | "console";
+}
+
+export interface PendingActivityUpload {
+  clientRunId: string;
+  activityType: ActivityType;
+  distanceSource: "gps" | "sensor" | "console";
+  durationS: number;
+  distanceM: number;
+  reportedDistanceM: number;
+  steps: number | null;
+  startedAt: string;
+  endedAt: string;
+  timeManuallyEdited: boolean;
+  track: RoutePoint[];
+  title?: string;
+  createdAtMs: number;
+  lastError?: string | null;
+  retryCount: number;
 }
 
 export interface UserProfile {
@@ -71,6 +94,8 @@ export interface ActivitySummary {
   heldCoins?: number;
   rewardReason?: RewardEligibilityReason;
   splitsSec?: number[];
+  note?: string | null;
+  steps?: number | null;
 }
 
 export interface LevelSummary {

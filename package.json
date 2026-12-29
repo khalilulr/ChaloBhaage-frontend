@@ -12,6 +12,7 @@
     "@tanstack/react-query": "^5.108.8",
     "expo": "~58.1.4",
     "expo-auth-session": "~58.0.20",
+    "expo-battery": "~58.0.4",
     "expo-clipboard": "~58.0.4",
     "expo-constants": "~58.0.16",
     "expo-crypto": "~58.0.9",
