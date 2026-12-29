@@ -948,6 +948,11 @@ test("Race Results: pending -> ready transition, timed distance, ties, podium < 
   assert.equal(unmergedActions.canShareCard, false);
   assert.match(unmergedActions.shareDisabledReason ?? "", /merged/i);
 
+  // Default behavior after merging Share Cards enables Share Card for eligible finishers
+  const defaultEnabledActions = resolveResultsActionStates(MOCK_LIVE_4_RUNNERS.results, false);
+  assert.equal(defaultEnabledActions.canShareCard, true);
+  assert.equal(defaultEnabledActions.shareDisabledReason, null);
+
   const shareParams = buildShareCardNavigationParams("rm_mock_4");
   assert.deepEqual(shareParams, { room_id: "rm_mock_4", type: "race" });
 

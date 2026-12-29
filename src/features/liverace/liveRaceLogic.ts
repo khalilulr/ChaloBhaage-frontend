@@ -24,7 +24,7 @@ import type {
   TrackPointLike,
 } from "./types";
 
-export const SHARE_CARDS_MERGED_IN_BRANCH = false;
+export const SHARE_CARDS_MERGED_IN_BRANCH = true;
 
 const RUNNER_COLOR_MAP: Record<string, string> = {
   crimson: "#E63946",
