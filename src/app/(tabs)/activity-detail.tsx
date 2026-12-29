@@ -196,12 +196,16 @@ export default function ActivityDetailScreen() {
       () =>
         router.push(
           buildHref(ROUTES.createShareCard, {
+            activity_id: activity.id,
             type: activity.type,
           })
         ),
       {
         pathname: ROUTES.createShareCard,
-        params: { type: activity.type },
+        params: {
+          activity_id: activity.id,
+          type: activity.type,
+        },
       }
     );
   };

@@ -1,6 +1,5 @@
-import React from "react";
-import { StubScreen } from "@/components/layout/StubScreen";
+import { ShareCardsScreen } from "@/features/share/ShareCardsScreen";
 
-export default function Screen() {
-  return <StubScreen routeKey="myShareCards" />;
+export default function MyShareCardsRoute() {
+  return <ShareCardsScreen />;
 }

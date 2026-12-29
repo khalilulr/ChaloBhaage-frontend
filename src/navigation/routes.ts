@@ -139,11 +139,32 @@ export interface RouteParamMap {
     roomId?: string;
     dataset?: string;
   };
+  [ROUTES.myShareCards]: {
+    from?: string;
+    dataset?:
+      | "run"
+      | "race"
+      | "empty"
+      | "unverified"
+      | "unownedTheme"
+      | "themeNotOwnedError"
+      | "revoked"
+      | "guest";
+  };
   [ROUTES.createShareCard]: {
-    type?: "run" | "walk" | "treadmill" | "race";
-    room_id?: string;
     activity_id?: string;
+    room_id?: string;
     race_id?: string;
+    type?: "run" | "walk" | "treadmill" | "race";
+    dataset?:
+      | "run"
+      | "race"
+      | "empty"
+      | "unverified"
+      | "unownedTheme"
+      | "themeNotOwnedError"
+      | "revoked"
+      | "guest";
   };
   [ROUTES.premiumPaywall]: { state?: "manage" | "upsell" };
 }

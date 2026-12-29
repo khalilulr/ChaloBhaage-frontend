@@ -15,7 +15,6 @@ const GATED_TAB_SEGMENTS: Record<string, { label: string; route: string }> = {
   "appeal-status": { label: "Appeal Status", route: ROUTES.appealStatus },
   badges: { label: "Badges", route: ROUTES.badges },
   leaderboards: { label: "Area Leaderboards", route: ROUTES.leaderboardsAreaRank },
-  "share-cards": { label: "My Share Cards", route: ROUTES.myShareCards },
   "pending-uploads": { label: "Pending Uploads", route: ROUTES.pendingUploads },
 };
 
@@ -138,7 +137,11 @@ function ChaloBhaageTabBar({ state }: TabBarRenderProps) {
       </View>
 
       {renderTabButton("history", "History", activeRouteName === "history")}
-      {renderTabButton("profile", "Profile", activeRouteName === "profile")}
+      {renderTabButton(
+        "profile",
+        "Profile",
+        activeRouteName === "profile" || activeRouteName === "share-cards"
+      )}
     </View>
   );
 }

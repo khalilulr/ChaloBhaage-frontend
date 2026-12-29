@@ -113,6 +113,8 @@ export interface PersistedAppSlice {
   cachedStreak: unknown | null;
   cachedWallet: unknown | null;
   cachedRoomConfig: unknown | null;
+  cachedShareCards: unknown | null;
+  cachedShareConfig: unknown | null;
   activeRaceSession: ActiveRaceSession | null;
   pendingRaceFinish: PendingRaceFinishAttempt | null;
   cachedRaceResults: Record<string, unknown>;
@@ -355,6 +357,14 @@ export function migrateStoreState(
     cachedRoomConfig:
       raw.cachedRoomConfig && typeof raw.cachedRoomConfig === "object"
         ? raw.cachedRoomConfig
+        : null,
+    cachedShareCards:
+      raw.cachedShareCards && typeof raw.cachedShareCards === "object"
+        ? raw.cachedShareCards
+        : null,
+    cachedShareConfig:
+      raw.cachedShareConfig && typeof raw.cachedShareConfig === "object"
+        ? raw.cachedShareConfig
         : null,
     activeRaceSession: sanitizeActiveRaceSession(raw.activeRaceSession),
     pendingRaceFinish: sanitizePendingRaceFinish(raw.pendingRaceFinish),

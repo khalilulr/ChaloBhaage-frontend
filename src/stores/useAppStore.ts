@@ -135,6 +135,8 @@ export interface AppState {
   cachedStreak: unknown | null;
   cachedWallet: unknown | null;
   cachedRoomConfig: unknown | null;
+  cachedShareCards: unknown | null;
+  cachedShareConfig: unknown | null;
   activeRaceSession: ActiveRaceSession | null;
   pendingRaceFinish: PendingRaceFinishAttempt | null;
   cachedRaceResults: Record<string, unknown>;
@@ -200,6 +202,8 @@ export interface AppState {
   setCachedStreak: (streak: unknown | null) => void;
   setCachedWallet: (wallet: unknown | null) => void;
   setCachedRoomConfig: (config: unknown | null) => void;
+  setCachedShareCards: (cards: unknown | null) => void;
+  setCachedShareConfig: (config: unknown | null) => void;
   setActiveRaceSession: (session: ActiveRaceSession | null) => void;
   setPendingRaceFinish: (attempt: PendingRaceFinishAttempt | null) => void;
   setCachedRaceResult: (roomId: string, results: unknown) => void;
@@ -263,6 +267,8 @@ export const useAppStore = create<AppState>()(
       cachedStreak: null,
       cachedWallet: null,
       cachedRoomConfig: null,
+      cachedShareCards: null,
+      cachedShareConfig: null,
       activeRaceSession: null,
       pendingRaceFinish: null,
       cachedRaceResults: {},
@@ -525,6 +531,8 @@ export const useAppStore = create<AppState>()(
           cachedStreak: null,
           cachedWallet: null,
           cachedRoomConfig: null,
+          cachedShareCards: null,
+          cachedShareConfig: null,
           activeRaceSession: null,
           pendingRaceFinish: null,
           cachedRaceResults: {},
@@ -552,6 +560,8 @@ export const useAppStore = create<AppState>()(
       setCachedStreak: (cachedStreak) => set({ cachedStreak }),
       setCachedWallet: (cachedWallet) => set({ cachedWallet }),
       setCachedRoomConfig: (cachedRoomConfig) => set({ cachedRoomConfig }),
+      setCachedShareCards: (cachedShareCards) => set({ cachedShareCards }),
+      setCachedShareConfig: (cachedShareConfig) => set({ cachedShareConfig }),
       setActiveRaceSession: (activeRaceSession) => set({ activeRaceSession }),
       setPendingRaceFinish: (pendingRaceFinish) => set({ pendingRaceFinish }),
       setCachedRaceResult: (roomId, results) =>
@@ -637,6 +647,8 @@ export const useAppStore = create<AppState>()(
         cachedStreak: state.cachedStreak,
         cachedWallet: state.cachedWallet,
         cachedRoomConfig: state.cachedRoomConfig,
+        cachedShareCards: state.cachedShareCards,
+        cachedShareConfig: state.cachedShareConfig,
         activeRaceSession: state.activeRaceSession,
         pendingRaceFinish: state.pendingRaceFinish,
         cachedRaceResults: state.cachedRaceResults,

@@ -32,6 +32,7 @@ export function ProfileScreen() {
   const params = useLocalSearchParams<{ dataset?: string; from?: string }>();
   const datasetMode = resolveDatasetParam(params.dataset);
 
+  const isProStore = useAppStore((s) => s.isPro);
   const distanceUnit = useAppStore((s) => s.distanceUnit);
   const scrollToTopTick = useAppStore((s) => s.profileScrollToTopTick);
 
@@ -181,34 +182,43 @@ export function ProfileScreen() {
         {isLoading ? (
           <ProfileSkeleton />
         ) : isError || !profile ? (
-          <Card variant="surface" style={{ gap: SPACING.md, alignItems: "flex-start" }}>
-            <TelemetryText
-              style={{
-                fontFamily: "PlusJakartaSans_700Bold",
-                fontSize: 18,
-                color: COLORS.textPrimary,
-              }}
-            >
-              Could not load your profile
-            </TelemetryText>
-            <TelemetryText
-              style={{
-                fontFamily: "PlusJakartaSans_500Medium",
-                fontSize: 14,
-                lineHeight: 20,
-                color: COLORS.textSecondary,
-              }}
-            >
-              {error?.message ?? "Please check your connection and try again."}
-            </TelemetryText>
-            <Button
-              label="Retry"
-              variant="primary"
-              onPress={() => {
-                void refetch();
-              }}
+          <>
+            <Card variant="surface" style={{ gap: SPACING.md, alignItems: "flex-start" }}>
+              <TelemetryText
+                style={{
+                  fontFamily: "PlusJakartaSans_700Bold",
+                  fontSize: 18,
+                  color: COLORS.textPrimary,
+                }}
+              >
+                Could not load your profile
+              </TelemetryText>
+              <TelemetryText
+                style={{
+                  fontFamily: "PlusJakartaSans_500Medium",
+                  fontSize: 14,
+                  lineHeight: 20,
+                  color: COLORS.textSecondary,
+                }}
+              >
+                {error?.message ?? "Please check your connection and try again."}
+              </TelemetryText>
+              <Button
+                label="Retry"
+                variant="primary"
+                onPress={() => {
+                  void refetch();
+                }}
+              />
+            </Card>
+
+            <UtilityRows
+              isPro={isProStore}
+              onOpenWallet={handleOpenWallet}
+              onOpenShareCards={handleOpenShareCards}
+              onOpenSubscription={handleOpenSubscription}
             />
-          </Card>
+          </>
         ) : (
           <>
             <RatingCard
