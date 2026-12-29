@@ -252,7 +252,9 @@ export function RaceResultsScreen() {
                 <Button
                   label={LIVE_RACE_STRINGS.viewMyRunCta}
                   variant="secondary"
-                  leftIcon="directions-run"
+                  leftIcon={
+                    <MaterialIcons name="directions-run" size={18} color={COLORS.textPrimary} />
+                  }
                   fullWidth
                   disabled={!actions.canViewRun}
                   onPress={() => {
@@ -281,7 +283,7 @@ export function RaceResultsScreen() {
                     <Button
                       label={LIVE_RACE_STRINGS.shareCardCta}
                       variant="secondary"
-                      leftIcon="ios-share"
+                      leftIcon={<MaterialIcons name="share" size={18} color={COLORS.textPrimary} />}
                       disabled={!actions.canShareCard}
                       onPress={() => {
                         const shareParams = buildShareCardNavigationParams(results.roomId);
@@ -303,7 +305,7 @@ export function RaceResultsScreen() {
                     <Button
                       label={LIVE_RACE_STRINGS.rematchCta}
                       variant="primary"
-                      leftIcon="replay"
+                      leftIcon={<MaterialIcons name="replay" size={18} color={COLORS.onPrimary} />}
                       disabled={!actions.canRematch}
                       onPress={() =>
                         router.push(

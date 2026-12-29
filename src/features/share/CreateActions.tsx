@@ -115,7 +115,7 @@ export function CreateActions({
           <Button
             label={SHARE_STRINGS.shareCta}
             variant="primary"
-            leftIcon="ios-share"
+            leftIcon={<MaterialIcons name="share" size={18} color={COLORS.onPrimary} />}
             onPress={() => void handleShare()}
             style={{ flex: 1 }}
             accessibilityLabel={`Share ${createdCard.title}`}
@@ -123,7 +123,13 @@ export function CreateActions({
           <Button
             label={copied ? SHARE_STRINGS.copiedCta : SHARE_STRINGS.copyLinkCta}
             variant="secondary"
-            leftIcon={copied ? "check" : "content-copy"}
+            leftIcon={
+              <MaterialIcons
+                name={copied ? "check" : "content-copy"}
+                size={18}
+                color={COLORS.textPrimary}
+              />
+            }
             onPress={() => void handleCopy()}
             style={{ flex: 1 }}
             accessibilityLabel={copied ? "Link copied" : `Copy link for ${createdCard.title}`}
