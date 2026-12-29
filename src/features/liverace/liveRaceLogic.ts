@@ -1,4 +1,6 @@
 import type {
+  FinishRacePayload,
+  FinishRoomRequestPayload,
   LeaveLiveRacePayload,
   LiveGapChip,
   LiveRaceMachineState,
@@ -10,9 +12,13 @@ import type {
   ParsedLiveRaceWsFrame,
   RaceResultRunner,
   RaceResultsPayload,
+  ResumableFinishAttempt,
   RunnerPathSeries,
+  SubmitRaceActivityPayload,
+  SubmitRaceActivityTrackPoint,
   TrackLayoutItem,
   TrackLayoutResult,
+  TrackPointLike,
 } from "./types";
 
 export const SHARE_CARDS_MERGED_IN_BRANCH = false;
@@ -507,6 +513,233 @@ export function generateLiveRaceIdempotencyKey(): string {
 
 export function resolveLeaveDestination(leaveRes: LeaveLiveRacePayload): "results" | "hub" {
   return leaveRes.status === "finished" ? "results" : "hub";
+}
+
+export function isLeavePartialSaveRetryableFailure(leaveRes: LeaveLiveRacePayload): boolean {
+  return leaveRes.partialSaveStatus === "failed" && Boolean(leaveRes.partialSaveError?.retryable);
+}
+
+export function buildRaceClientRunId(): string {
+  const token = generateLiveRaceIdempotencyKey().replace(/[^A-Za-z0-9-]/g, "");
+  return `race-${token}`.slice(0, 64);
+}
+
+export function buildRaceActivityTrackPoints(
+  rawPoints: readonly TrackPointLike[],
+  startedAtMs: number,
+  durationS: number
+): SubmitRaceActivityTrackPoint[] {
+  const finitePoints = rawPoints.filter(
+    (p) =>
+      Number.isFinite(p.latitude) &&
+      p.latitude >= -90 &&
+      p.latitude <= 90 &&
+      Number.isFinite(p.longitude) &&
+      p.longitude >= -180 &&
+      p.longitude <= 180
+  );
+
+  if (finitePoints.length === 0) {
+    return [];
+  }
+
+  const out: SubmitRaceActivityTrackPoint[] = [];
+  let prevT = -1;
+
+  for (let i = 0; i < finitePoints.length; i += 1) {
+    const pt = finitePoints[i];
+    const rawT = Number.isFinite(pt.timestampMs)
+      ? Math.max(0, Math.round(((pt.timestampMs - startedAtMs) / 1000) * 1000) / 1000)
+      : i;
+    const t =
+      i === 0 ? Math.max(0, rawT) : Math.max(Math.round((prevT + 0.001) * 1000) / 1000, rawT);
+    prevT = t;
+
+    const acc =
+      typeof pt.accuracyM === "number" &&
+      Number.isFinite(pt.accuracyM) &&
+      pt.accuracyM >= 0 &&
+      pt.accuracyM <= 1000
+        ? Math.round(pt.accuracyM * 10) / 10
+        : undefined;
+
+    out.push({
+      lat: pt.latitude,
+      lng: pt.longitude,
+      t,
+      ...(acc !== undefined ? { acc } : {}),
+    });
+  }
+
+  if (out.length === 1) {
+    const first = out[0];
+    const endT = Math.max(Math.round((first.t + 1) * 1000) / 1000, Math.max(1, durationS));
+    out.push({
+      lat: first.lat,
+      lng: first.lng,
+      t: endT,
+      ...(first.acc !== undefined ? { acc: first.acc } : {}),
+    });
+  }
+
+  return out;
+}
+
+export function createPendingRaceFinishAttempt(params: {
+  roomId: string;
+  distanceM: number;
+  durationS: number;
+  startedAtIso?: string | null;
+  endedAtMs?: number;
+  trackPoints: readonly TrackPointLike[];
+}): ResumableFinishAttempt {
+  const endedAtMs = params.endedAtMs ?? Date.now();
+  const safeDurationS = Math.max(1, Math.min(86400, Math.round(params.durationS)));
+  const parsedStart = params.startedAtIso ? Date.parse(params.startedAtIso) : NaN;
+  const maxStartMs = endedAtMs - safeDurationS * 1000;
+  const startedAtMs = Number.isFinite(parsedStart) ? Math.min(parsedStart, maxStartMs) : maxStartMs;
+
+  const safeDistanceM = Math.max(0, Math.min(250000, Math.round(params.distanceM * 100) / 100));
+  const clientRunId = buildRaceClientRunId();
+  const firstFinishKey = generateLiveRaceIdempotencyKey();
+  let secondFinishKey = generateLiveRaceIdempotencyKey();
+  while (secondFinishKey === firstFinishKey || secondFinishKey === clientRunId) {
+    secondFinishKey = generateLiveRaceIdempotencyKey();
+  }
+
+  const firstFinishBody: FinishRoomRequestPayload = {
+    distance_m: safeDistanceM,
+    duration_s: safeDurationS,
+  };
+  const secondFinishBody: FinishRoomRequestPayload = {
+    distance_m: safeDistanceM,
+    duration_s: safeDurationS,
+  };
+
+  const track = buildRaceActivityTrackPoints(params.trackPoints, startedAtMs, safeDurationS);
+  const activityRequestBody: SubmitRaceActivityPayload = {
+    client_run_id: clientRunId,
+    activity_type: "run",
+    started_at: new Date(startedAtMs).toISOString(),
+    ended_at: new Date(endedAtMs).toISOString(),
+    duration_s: safeDurationS,
+    reported_distance_m: safeDistanceM,
+    distance_m: safeDistanceM,
+    room_id: params.roomId,
+    track,
+  };
+
+  return {
+    roomId: params.roomId,
+    step: "finish_initial",
+    clientRunId,
+    trackPoints: params.trackPoints.map((p) => ({ ...p })),
+    firstFinishKey,
+    firstFinishBody,
+    activityRequestBody,
+    secondFinishKey,
+    secondFinishBody,
+    activityId: null,
+    createdAtMs: endedAtMs,
+  };
+}
+
+/**
+ * Runs the 4-step persistent race finish flow:
+ * 1. Attempt state (clientRunId, track, both keys, both bodies) is persisted BEFORE any network call.
+ * 2. POST /v1/rooms/:id/finish with { distance_m, duration_s } using firstFinishKey -> status "saving".
+ * 3. POST /v1/activities with room_id & full track using Idempotency-Key = clientRunId -> activity_id.
+ * 4. POST /v1/rooms/:id/finish again with { activity_id, distance_m, duration_s } using secondFinishKey.
+ * Resumes from the exact failed step across retries and restarts without creating a second activity.
+ */
+export async function runResumableFinishPipeline(params: {
+  attempt: ResumableFinishAttempt;
+  onPersistAttempt: (next: ResumableFinishAttempt) => void;
+  callFinish: (
+    roomId: string,
+    body: FinishRoomRequestPayload,
+    idempotencyKey: string
+  ) => Promise<FinishRacePayload>;
+  callUploadActivity: (
+    body: SubmitRaceActivityPayload,
+    idempotencyKey: string
+  ) => Promise<{ activityId: string; status: string }>;
+}): Promise<FinishRacePayload> {
+  let current = params.attempt;
+
+  if (current.step === "finish_initial") {
+    const firstRes = await params.callFinish(
+      current.roomId,
+      current.firstFinishBody,
+      current.firstFinishKey
+    );
+    if (firstRes.activityId) {
+      current = {
+        ...current,
+        activityId: firstRes.activityId,
+        step: "finish_attach",
+        secondFinishBody: {
+          ...current.secondFinishBody,
+          activity_id: firstRes.activityId,
+        },
+      };
+      params.onPersistAttempt(current);
+      if (firstRes.status === "finished") {
+        return firstRes;
+      }
+    } else {
+      current = {
+        ...current,
+        step: "upload_activity",
+      };
+      params.onPersistAttempt(current);
+    }
+  }
+
+  if (current.step === "upload_activity") {
+    if (!current.activityId) {
+      const uploaded = await params.callUploadActivity(
+        current.activityRequestBody,
+        current.clientRunId
+      );
+      if (!uploaded.activityId) {
+        throw new Error("Activity upload succeeded without an activity_id.");
+      }
+      current = {
+        ...current,
+        activityId: uploaded.activityId,
+        step: "finish_attach",
+        secondFinishBody: {
+          ...current.secondFinishBody,
+          activity_id: uploaded.activityId,
+        },
+      };
+      params.onPersistAttempt(current);
+    } else {
+      current = {
+        ...current,
+        step: "finish_attach",
+        secondFinishBody: {
+          ...current.secondFinishBody,
+          activity_id: current.activityId,
+        },
+      };
+      params.onPersistAttempt(current);
+    }
+  }
+
+  if (!current.activityId) {
+    throw new Error("Cannot complete finish without an uploaded activity_id.");
+  }
+
+  return await params.callFinish(
+    current.roomId,
+    {
+      ...current.secondFinishBody,
+      activity_id: current.activityId,
+    },
+    current.secondFinishKey
+  );
 }
 
 export function formatRunnerPrimaryMetric(runner: RaceResultRunner, rankedBy: string): string {

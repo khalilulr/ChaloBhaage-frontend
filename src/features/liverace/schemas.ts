@@ -254,6 +254,12 @@ export function parseAndMapFinishRaceDto(raw: unknown): FinishRacePayload {
   };
 }
 
+const LeavePartialSaveErrorDtoSchema = z.object({
+  code: z.string(),
+  message: z.string(),
+  retryable: z.boolean().optional(),
+});
+
 const LeaveLiveRaceDtoSchema = z.object({
   room_id: z.string(),
   left_member_id: z.string().nullable().optional(),
@@ -263,10 +269,14 @@ const LeaveLiveRaceDtoSchema = z.object({
   left: z.boolean().optional(),
   activity_id: z.string().nullable().optional(),
   distance_m: z.number().optional(),
+  partial_save_status: z.string().optional(),
+  partial_save_error: LeavePartialSaveErrorDtoSchema.nullable().optional(),
 });
 
 export function parseAndMapLeaveLiveRaceDto(raw: unknown): LeaveLiveRacePayload {
   const dto = LeaveLiveRaceDtoSchema.parse(raw);
+  const partialSaveStatus =
+    dto.partial_save_status ?? (dto.activity_id ? "saved" : "not_applicable");
   return {
     roomId: dto.room_id,
     leftMemberId: dto.left_member_id ?? null,
@@ -276,6 +286,14 @@ export function parseAndMapLeaveLiveRaceDto(raw: unknown): LeaveLiveRacePayload 
     left: dto.left ?? true,
     activityId: dto.activity_id ?? null,
     distanceM: dto.distance_m ?? 0,
+    partialSaveStatus,
+    partialSaveError: dto.partial_save_error
+      ? {
+          code: dto.partial_save_error.code,
+          message: dto.partial_save_error.message,
+          retryable: dto.partial_save_error.retryable ?? true,
+        }
+      : null,
   };
 }
 

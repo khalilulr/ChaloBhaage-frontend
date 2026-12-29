@@ -142,6 +142,12 @@ export interface LeaveLiveRaceInput {
   durationS: number;
 }
 
+export interface LeavePartialSaveError {
+  code: string;
+  message: string;
+  retryable: boolean;
+}
+
 export interface LeaveLiveRacePayload {
   roomId: string;
   leftMemberId: string | null;
@@ -151,6 +157,57 @@ export interface LeaveLiveRacePayload {
   left: boolean;
   activityId: string | null;
   distanceM: number;
+  partialSaveStatus: "saved" | "failed" | "not_applicable" | string;
+  partialSaveError: LeavePartialSaveError | null;
+}
+
+export type LiveFinishStep = "finish_initial" | "upload_activity" | "finish_attach";
+
+export interface FinishRoomRequestPayload {
+  distance_m: number;
+  duration_s: number;
+  activity_id?: string;
+}
+
+export interface SubmitRaceActivityTrackPoint {
+  lat: number;
+  lng: number;
+  t: number;
+  acc?: number;
+}
+
+export interface SubmitRaceActivityPayload {
+  client_run_id: string;
+  activity_type: "run" | "walk";
+  started_at: string;
+  ended_at: string;
+  duration_s: number;
+  reported_distance_m: number;
+  distance_m: number;
+  room_id: string;
+  track: SubmitRaceActivityTrackPoint[];
+}
+
+export interface TrackPointLike {
+  latitude: number;
+  longitude: number;
+  timestampMs: number;
+  accuracyM?: number;
+  speedMps?: number;
+}
+
+export interface ResumableFinishAttempt {
+  roomId: string;
+  step: LiveFinishStep;
+  clientRunId: string;
+  trackPoints: TrackPointLike[];
+  firstFinishKey: string;
+  firstFinishBody: FinishRoomRequestPayload;
+  activityRequestBody: SubmitRaceActivityPayload;
+  secondFinishKey: string;
+  secondFinishBody: FinishRoomRequestPayload;
+  activityId: string | null;
+  createdAtMs: number;
 }
 
 export interface RunnerPathSeries {
