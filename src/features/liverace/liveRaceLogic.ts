@@ -977,7 +977,7 @@ export function mapLiveRaceApiError(err: unknown): MappedLiveRaceError {
     status?: number;
     code?: string;
     message?: string;
-    details?: Array<{ rule?: string; field?: string; message?: string }>;
+    details?: { rule?: string; field?: string; message?: string }[];
   } | null;
   const status = typeof candidate?.status === "number" ? candidate.status : 0;
   const code = typeof candidate?.code === "string" ? candidate.code.toUpperCase() : "UNKNOWN_ERROR";
