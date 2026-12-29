@@ -1140,8 +1140,14 @@ export default function HomeDashboardScreen() {
         cancelLabel="Discard"
         confirmVariant="primary"
         onConfirm={() => {
+          const targetRoute =
+            activeRunDraft?.type === "walk"
+              ? ROUTES.liveWalkTracking
+              : activeRunDraft?.type === "treadmill"
+                ? ROUTES.liveTreadmill
+                : ROUTES.liveRunTracking;
           clearDraftRecovery();
-          router.push(buildHref(ROUTES.liveRunTracking, { resume: "1" }));
+          router.push(buildHref(targetRoute, { resume: "1" }));
         }}
         onCancel={() => {
           clearDraftRecovery();

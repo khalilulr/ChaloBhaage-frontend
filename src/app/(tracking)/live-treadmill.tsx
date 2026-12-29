@@ -1,6 +1,5 @@
-import React from "react";
-import { StubScreen } from "@/components/layout/StubScreen";
+import { LiveTreadmillScreen } from "@/features/activity/LiveTreadmillScreen";
 
-export default function Screen() {
-  return <StubScreen routeKey="liveTreadmill" />;
+export default function LiveTreadmillRoute() {
+  return <LiveTreadmillScreen />;
 }

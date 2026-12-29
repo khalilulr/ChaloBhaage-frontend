@@ -9,6 +9,7 @@ export interface RoutePreviewSvgProps {
   height?: number;
   width?: number;
   isActive?: boolean;
+  currentDotColor?: string;
 }
 
 const VIEW_WIDTH = 390;
@@ -17,7 +18,12 @@ const VIEW_WIDTH = 390;
  * Renders a dark telemetry SVG route preview normalized from real GPS points.
  * Displays a centered pulse marker when < 2 points are recorded yet.
  */
-export function RoutePreviewSvg({ points, height = 240, isActive = false }: RoutePreviewSvgProps) {
+export function RoutePreviewSvg({
+  points,
+  height = 240,
+  isActive = false,
+  currentDotColor = COLORS.primary,
+}: RoutePreviewSvgProps) {
   const projected = useMemo(() => {
     if (points.length === 0) return [];
     if (points.length === 1) {
@@ -95,15 +101,15 @@ export function RoutePreviewSvg({ points, height = 240, isActive = false }: Rout
               cx={last.x}
               cy={last.y}
               r={isActive ? 14 : 11}
-              fill={COLORS.primary}
+              fill={currentDotColor}
               fillOpacity={0.22}
             />
-            <Circle cx={last.x} cy={last.y} r={7} fill={COLORS.primary} />
+            <Circle cx={last.x} cy={last.y} r={7} fill={currentDotColor} />
           </>
         ) : (
           <>
-            <Circle cx={first.x} cy={first.y} r={16} fill={COLORS.primary} fillOpacity={0.2} />
-            <Circle cx={first.x} cy={first.y} r={7} fill={COLORS.primary} />
+            <Circle cx={first.x} cy={first.y} r={16} fill={currentDotColor} fillOpacity={0.2} />
+            <Circle cx={first.x} cy={first.y} r={7} fill={currentDotColor} />
           </>
         )}
       </Svg>

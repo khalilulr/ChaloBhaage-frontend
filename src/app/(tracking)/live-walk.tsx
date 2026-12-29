@@ -1,6 +1,5 @@
-import React from "react";
-import { StubScreen } from "@/components/layout/StubScreen";
+import { LiveWalkScreen } from "@/features/activity/LiveWalkScreen";
 
-export default function Screen() {
-  return <StubScreen routeKey="liveWalkTracking" />;
+export default function LiveWalkRoute() {
+  return <LiveWalkScreen />;
 }
