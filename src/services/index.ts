@@ -57,6 +57,9 @@ export {
 } from "./race";
 export type { MockRaceDatasetBundle, RaceService } from "./race";
 
+export { createMockLiveRaceService, liveRaceService } from "./liveRace";
+export type { LiveRaceService, MockLiveRaceDatasetBundle } from "./liveRace";
+
 export {
   deriveActivityTitle,
   deriveInitials,
