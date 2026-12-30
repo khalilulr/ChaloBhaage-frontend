@@ -348,10 +348,10 @@ test("UI components contain zero direct @/mocks imports and deep link + create l
   assert.match(deepLinkFile, /from:\s*"deeplink"/);
 
   const activityDetail = fs.readFileSync(
-    path.join(root, "src/app/(tabs)/activity-detail.tsx"),
+    path.join(root, "src/features/activity/ActivityDetailScreen.tsx"),
     "utf8"
   );
-  assert.match(activityDetail, /activity_id:\s*activity\.id/);
+  assert.match(activityDetail, /activity_id:\s*detail\.id/);
 
   const createScreen = fs.readFileSync(path.join(shareDir, "CreateShareCardScreen.tsx"), "utf8");
   assert.match(createScreen, /beforeRemove/);

@@ -22,6 +22,7 @@ import type {
   DistanceUnit,
   LevelSummary,
   PaceUnit,
+  PendingActivityUpload,
   RoutePoint,
 } from "@/types/domain";
 
@@ -137,6 +138,9 @@ export interface AppState {
   cachedRoomConfig: unknown | null;
   cachedShareCards: unknown | null;
   cachedShareConfig: unknown | null;
+  cachedActivityConfig: unknown | null;
+  cachedActivityDetails: Record<string, unknown>;
+  pendingActivityUploads: PendingActivityUpload[];
   activeRaceSession: ActiveRaceSession | null;
   pendingRaceFinish: PendingRaceFinishAttempt | null;
   cachedRaceResults: Record<string, unknown>;
@@ -160,7 +164,14 @@ export interface AppState {
   clearDraftRecovery: () => void;
   recordGuestRun: (input: RecordGuestRunInput) => ActivitySummary;
   updateGuestRunTitle: (id: string, title: string) => void;
+  updateGuestRunMetadata: (id: string, patch: { title: string; note?: string | null }) => void;
   deleteGuestRun: (id: string) => void;
+  enqueuePendingUpload: (upload: PendingActivityUpload) => void;
+  updatePendingUploadError: (clientRunId: string, errorMessage: string | null) => void;
+  removePendingUpload: (clientRunId: string) => void;
+  setCachedActivityConfig: (config: unknown | null) => void;
+  setCachedActivityDetail: (id: string, detail: unknown) => void;
+  removeCachedActivityDetail: (id: string) => void;
   dismissUpgradeNudge: () => void;
   clearPendingUpgradeNudge: () => void;
   signInAsUser: (params?: {
@@ -269,6 +280,9 @@ export const useAppStore = create<AppState>()(
       cachedRoomConfig: null,
       cachedShareCards: null,
       cachedShareConfig: null,
+      cachedActivityConfig: null,
+      cachedActivityDetails: {},
+      pendingActivityUploads: [],
       activeRaceSession: null,
       pendingRaceFinish: null,
       cachedRaceResults: {},
@@ -399,6 +413,87 @@ export const useAppStore = create<AppState>()(
               run.id === id ? { ...run, title: cleaned } : run
             ),
           };
+        }),
+
+      updateGuestRunMetadata: (id, patch) =>
+        set((state) => {
+          const cleanedTitle = patch.title.trim();
+          if (!cleanedTitle) return state;
+          const cleanedNote =
+            patch.note !== undefined ? (patch.note?.trim() ? patch.note.trim() : null) : undefined;
+          return {
+            guestData: {
+              ...state.guestData,
+              runs: state.guestData.runs.map((run) =>
+                run.id === id
+                  ? {
+                      ...run,
+                      title: cleanedTitle,
+                      ...(cleanedNote !== undefined ? { note: cleanedNote } : {}),
+                    }
+                  : run
+              ),
+            },
+            mergedActivities: state.mergedActivities.map((run) =>
+              run.id === id
+                ? {
+                    ...run,
+                    title: cleanedTitle,
+                    ...(cleanedNote !== undefined ? { note: cleanedNote } : {}),
+                  }
+                : run
+            ),
+          };
+        }),
+
+      enqueuePendingUpload: (upload) =>
+        set((state) => {
+          const exists = state.pendingActivityUploads.some(
+            (item) => item.clientRunId === upload.clientRunId
+          );
+          if (exists) {
+            return {
+              pendingActivityUploads: state.pendingActivityUploads.map((item) =>
+                item.clientRunId === upload.clientRunId ? upload : item
+              ),
+            };
+          }
+          return {
+            pendingActivityUploads: [upload, ...state.pendingActivityUploads],
+          };
+        }),
+
+      updatePendingUploadError: (clientRunId, errorMessage) =>
+        set((state) => ({
+          pendingActivityUploads: state.pendingActivityUploads.map((item) =>
+            item.clientRunId === clientRunId
+              ? { ...item, lastError: errorMessage, retryCount: item.retryCount + 1 }
+              : item
+          ),
+        })),
+
+      removePendingUpload: (clientRunId) =>
+        set((state) => ({
+          pendingActivityUploads: state.pendingActivityUploads.filter(
+            (item) => item.clientRunId !== clientRunId
+          ),
+        })),
+
+      setCachedActivityConfig: (cachedActivityConfig) => set({ cachedActivityConfig }),
+
+      setCachedActivityDetail: (id, detail) =>
+        set((state) => ({
+          cachedActivityDetails: {
+            ...state.cachedActivityDetails,
+            [id]: detail,
+          },
+        })),
+
+      removeCachedActivityDetail: (id) =>
+        set((state) => {
+          const next = { ...state.cachedActivityDetails };
+          delete next[id];
+          return { cachedActivityDetails: next };
         }),
 
       deleteGuestRun: (id) =>
@@ -533,6 +628,9 @@ export const useAppStore = create<AppState>()(
           cachedRoomConfig: null,
           cachedShareCards: null,
           cachedShareConfig: null,
+          cachedActivityConfig: null,
+          cachedActivityDetails: {},
+          pendingActivityUploads: [],
           activeRaceSession: null,
           pendingRaceFinish: null,
           cachedRaceResults: {},
@@ -649,6 +747,9 @@ export const useAppStore = create<AppState>()(
         cachedRoomConfig: state.cachedRoomConfig,
         cachedShareCards: state.cachedShareCards,
         cachedShareConfig: state.cachedShareConfig,
+        cachedActivityConfig: state.cachedActivityConfig,
+        cachedActivityDetails: state.cachedActivityDetails,
+        pendingActivityUploads: state.pendingActivityUploads,
         activeRaceSession: state.activeRaceSession,
         pendingRaceFinish: state.pendingRaceFinish,
         cachedRaceResults: state.cachedRaceResults,

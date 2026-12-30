@@ -27,6 +27,12 @@ export type LocationPermissionStatus = "granted" | "denied" | "blocked";
 export interface RunRecorderCallbacks {
   onPoint: (point: RoutePoint, signal: GpsSignalQuality) => void;
   onError?: (reason: "gps_unavailable" | "permission_revoked") => void;
+  gpsThresholds?: { goodMaxAccuracyM: number; weakMaxAccuracyM: number };
+  foregroundNotification?: {
+    title: string;
+    body: string;
+    color?: string;
+  };
 }
 
 export interface RunRecorderService {
@@ -105,6 +111,13 @@ class ExpoRunRecorder implements RunRecorderService {
     await this.stopRecording();
 
     try {
+      const goodMax = callbacks.gpsThresholds?.goodMaxAccuracyM ?? 15;
+      const weakMax = callbacks.gpsThresholds?.weakMaxAccuracyM ?? MAX_ACCEPTED_ACCURACY_M;
+      const classify = (accuracyM?: number): GpsSignalQuality => {
+        const acc = accuracyM ?? goodMax;
+        return acc <= goodMax ? "good" : acc <= weakMax ? "weak" : "lost";
+      };
+
       const initial = await Location.getCurrentPositionAsync({
         accuracy: Location.Accuracy.Balanced,
       }).catch(() => null);
@@ -117,11 +130,7 @@ class ExpoRunRecorder implements RunRecorderService {
           accuracyM: initial.coords.accuracy ?? undefined,
           speedMps: initial.coords.speed ?? undefined,
         };
-        const accuracy = initPoint.accuracyM ?? 10;
-        callbacks.onPoint(
-          initPoint,
-          accuracy <= 15 ? "good" : accuracy <= MAX_ACCEPTED_ACCURACY_M ? "weak" : "lost"
-        );
+        callbacks.onPoint(initPoint, classify(initPoint.accuracyM));
       }
 
       this.foregroundSub = await Location.watchPositionAsync(
@@ -138,10 +147,7 @@ class ExpoRunRecorder implements RunRecorderService {
             accuracyM: loc.coords.accuracy ?? undefined,
             speedMps: loc.coords.speed ?? undefined,
           };
-          const accuracy = point.accuracyM ?? 10;
-          const signal: GpsSignalQuality =
-            accuracy <= 15 ? "good" : accuracy <= MAX_ACCEPTED_ACCURACY_M ? "weak" : "lost";
-          callbacks.onPoint(point, signal);
+          callbacks.onPoint(point, classify(point.accuracyM));
         }
       );
 
@@ -156,9 +162,11 @@ class ExpoRunRecorder implements RunRecorderService {
               distanceInterval: 10,
               showsBackgroundLocationIndicator: true,
               foregroundService: {
-                notificationTitle: "ChaloBhaage Run Active",
-                notificationBody: "Recording your GPS run locally.",
-                notificationColor: "#C8FF00",
+                notificationTitle:
+                  callbacks.foregroundNotification?.title ?? "ChaloBhaage Run Active",
+                notificationBody:
+                  callbacks.foregroundNotification?.body ?? "Recording your GPS run locally.",
+                notificationColor: callbacks.foregroundNotification?.color ?? "#C8FF00",
               },
             }).catch(() => {});
             this.backgroundStarted = true;

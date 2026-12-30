@@ -16,7 +16,17 @@ export { homeService } from "./home";
 export type { HomeDashboardPayload, HomeDashboardService, HomeLevelNode } from "./home";
 
 export { activitiesService } from "./activities";
-export type { ListActivitiesParams } from "./activities";
+export type { ListActivitiesParams, UpdateActivityMetadataInput } from "./activities";
+
+export { getDeviceBatterySnapshot, subscribeDeviceBattery } from "./deviceBattery";
+export type { BatterySnapshot } from "./deviceBattery";
+
+export {
+  getMotionSensorStatus,
+  requestMotionSensorPermission,
+  subscribeStepCounter,
+} from "./pedometer";
+export type { MotionPermissionStatus, StepSubscription } from "./pedometer";
 
 export {
   decodeEncodedPolyline,

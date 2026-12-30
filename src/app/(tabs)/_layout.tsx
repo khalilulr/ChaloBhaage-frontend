@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
-import { Tabs, useRouter, useSegments, type Href } from "expo-router";
+import { Tabs, useGlobalSearchParams, useRouter, useSegments, type Href } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { MaterialCommunityIcons, MaterialIcons } from "@expo/vector-icons";
 import { TelemetryText } from "@/components";
@@ -15,7 +15,6 @@ const GATED_TAB_SEGMENTS: Record<string, { label: string; route: string }> = {
   "appeal-status": { label: "Appeal Status", route: ROUTES.appealStatus },
   badges: { label: "Badges", route: ROUTES.badges },
   leaderboards: { label: "Area Leaderboards", route: ROUTES.leaderboardsAreaRank },
-  "pending-uploads": { label: "Pending Uploads", route: ROUTES.pendingUploads },
 };
 
 type TabBarRenderProps = Parameters<NonNullable<React.ComponentProps<typeof Tabs>["tabBar"]>>[0];
@@ -27,11 +26,15 @@ type TabBarRenderProps = Parameters<NonNullable<React.ComponentProps<typeof Tabs
 function ChaloBhaageTabBar({ state }: TabBarRenderProps) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const globalParams = useGlobalSearchParams<{ from?: string }>();
   const { isGuest, guard } = useRequireAuth();
   const openStartSheet = useAppStore((s) => s.openStartSheet);
   const [playPressed, setPlayPressed] = useState(false);
 
   const activeRouteName = state.routes[state.index]?.name ?? "home";
+  const isHistoryHighlighted =
+    activeRouteName === "history" ||
+    (activeRouteName === "activity-detail" && globalParams.from === "history");
 
   const handleTabPress = (tabName: "home" | "levels" | "history" | "profile") => {
     if (tabName === "home") {
@@ -136,7 +139,7 @@ function ChaloBhaageTabBar({ state }: TabBarRenderProps) {
         </Pressable>
       </View>
 
-      {renderTabButton("history", "History", activeRouteName === "history")}
+      {renderTabButton("history", "History", isHistoryHighlighted)}
       {renderTabButton(
         "profile",
         "Profile",
