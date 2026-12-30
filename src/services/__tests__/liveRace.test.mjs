@@ -14,8 +14,11 @@ import {
   computeHoldProgressState,
   computeTrackLayout,
   createPendingRaceFinishAttempt,
+  didPodiumListChange,
   formatRunnerPrimaryMetric,
+  formatRunnerRankLabel,
   getRunnerStatusMeta,
+  getRunnerVerificationPresentation,
   HOLD_FINISH_DURATION_MS,
   initLiveRaceMachine,
   InsufficientGpsDataError,
@@ -24,9 +27,11 @@ import {
   normalizePathsToSvg,
   resolveLeaveDestination,
   resolveLiveRaceViewMode,
+  resolveNotificationDeepLink,
   resolveProMapGateState,
   resolveResultsActionStates,
   runResumableFinishPipeline,
+  shouldProcessResultsUpdatedEvent,
 } from "../../features/liverace/liveRaceLogic.ts";
 import {
   parseAndMapFinishRaceDto,
@@ -37,12 +42,14 @@ import {
 } from "../../features/liverace/schemas.ts";
 import {
   LIVE_RACE_MOCK_DATASETS,
+  MOCK_DISQUALIFIED_ME,
   MOCK_FINISHED_WITH_LEFT,
   MOCK_LIVE_20_RUNNERS,
   MOCK_LIVE_4_RUNNERS,
   MOCK_LIVE_8_RUNNERS,
   MOCK_LIVE_RESULTS_ONLY,
   MOCK_LIVE_TIMED,
+  MOCK_VERIFICATION_PENDING,
   MOCK_PENDING_RESULTS,
   MOCK_PODIUM_TWO_RUNNERS,
   MOCK_TIED_RESULTS,
@@ -361,7 +368,7 @@ test("Left and disconnected runner indicators use distinct icons and readable te
   assert.notEqual(disconnected.iconName, left.iconName);
   assert.notEqual(disconnected.label, left.label);
 
-  // ClusterSheet and RaceTrackPanel use getRunnerStatusMeta; ResultsStandingsList renders logout/timer-off icons + LEFT/DNF labels
+  // ClusterSheet and RaceTrackPanel use getRunnerStatusMeta; ResultsStandingsList renders verification icon + text labels
   const root = path.resolve(process.cwd());
   for (const file of ["ClusterSheet.tsx", "RaceTrackPanel.tsx"]) {
     const src = fs.readFileSync(path.join(root, "src/features/liverace", file), "utf8");
@@ -371,8 +378,9 @@ test("Left and disconnected runner indicators use distinct icons and readable te
     path.join(root, "src/features/liverace/ResultsStandingsList.tsx"),
     "utf8"
   );
-  assert.match(standingsSrc, /logout/);
-  assert.match(standingsSrc, /"LEFT"/);
+  assert.match(standingsSrc, /getRunnerVerificationPresentation/);
+  assert.match(standingsSrc, /verification\.iconName/);
+  assert.match(standingsSrc, /verification\.label/);
 });
 
 test("Results-only mode hides track, rank badge, and Pro map while displaying personal progress and server notice", () => {
@@ -1051,4 +1059,391 @@ test("Store migration v0..v5 -> v6 preserves activeRaceSession track points & ca
     "utf8"
   );
   assert.match(lobbyScreenFile, /liveMultiplayerRace/);
+});
+
+test("Verification state labels & icons cover all 6 server states plus safe unknown fallback without #null", () => {
+  const cases = [
+    ["verified", "Verified", "verified"],
+    ["pending", "Result pending verification", "hourglass-top"],
+    ["under_review", "Under review", "schedule"],
+    ["disqualified", "Disqualified", "block"],
+    ["left", "Left", "logout"],
+    ["dnf", "DNF", "timer-off"],
+    ["unexpected_future_state", "Status updated", "help-outline"],
+  ];
+
+  for (const [state, expectedLabel, expectedIcon] of cases) {
+    const pres = getRunnerVerificationPresentation(state, "finished");
+    assert.equal(pres.label, expectedLabel);
+    assert.equal(pres.iconName, expectedIcon);
+  }
+
+  assert.equal(formatRunnerRankLabel(null, "disqualified"), "—");
+  assert.equal(formatRunnerRankLabel(1, "disqualified"), "—");
+  assert.equal(formatRunnerRankLabel(2, "verified"), "#2");
+});
+
+test("Race verification: pending chip on podium while pending/under_review, clears once all verified", () => {
+  const pendingPayload = structuredClone(MOCK_VERIFICATION_PENDING.results);
+  assert.equal(pendingPayload.pendingVerificationCount, 2);
+
+  const podiumPending = buildPodiumCards(pendingPayload);
+  assert.equal(podiumPending.length, 3);
+  const slot1 = podiumPending.find((s) => s.runner.runnerId === "mb_1");
+  const slot2 = podiumPending.find((s) => s.runner.runnerId === "mb_me");
+  const slot3 = podiumPending.find((s) => s.runner.runnerId === "mb_3");
+  assert.equal(slot1?.podiumChipLabel, "Pending verification");
+  assert.equal(slot2?.podiumChipLabel, "Under review");
+  assert.equal(slot3?.podiumChipLabel, null);
+
+  // Once all runners finish verification, pending chip disappears
+  const allVerified = {
+    ...pendingPayload,
+    resultsVersion: 2,
+    pendingVerificationCount: 0,
+    runners: pendingPayload.runners.map((r) => ({
+      ...r,
+      verificationState: r.status === "dnf" ? "dnf" : "verified",
+    })),
+  };
+  const podiumVerified = buildPodiumCards(allVerified);
+  assert.equal(
+    podiumVerified.every((s) => s.podiumChipLabel === null),
+    true
+  );
+});
+
+test("Race verification: rank shift and disqualified winner update podium_ids, ignore lower results_version, disable Share Card, keep Rematch, and link Appeal when can_appeal=true", () => {
+  const beforeResults = parseAndMapRaceResultsDto({
+    room_id: "rm_dq_winner",
+    title: "5.0 KM Distance",
+    race_type: "distance",
+    target: 5,
+    unit: "km",
+    code: "SHIFT01",
+    status: "ready",
+    ranked_by: "time",
+    results_version: 1,
+    pending_verification_count: 1,
+    runners: [
+      {
+        rank: 1,
+        original_rank: 1,
+        runner_id: "mb_me",
+        display_name: "Aarav",
+        status: "finished",
+        verification_state: "pending",
+        finish_time_s: 1320,
+        distance_m: 5000,
+        is_me: true,
+      },
+      {
+        rank: 2,
+        original_rank: 2,
+        runner_id: "mb_2",
+        display_name: "Riya",
+        status: "finished",
+        verification_state: "verified",
+        finish_time_s: 1410,
+        distance_m: 5000,
+        is_me: false,
+      },
+      {
+        rank: 3,
+        original_rank: 3,
+        runner_id: "mb_3",
+        display_name: "Kabir",
+        status: "finished",
+        verification_state: "verified",
+        finish_time_s: 1450,
+        distance_m: 5000,
+        is_me: false,
+      },
+    ],
+    me: {
+      rank: 1,
+      original_rank: 1,
+      verification_state: "pending",
+      activity_id: "act_winner",
+      can_share: false,
+    },
+    podium_ids: ["mb_me", "mb_2", "mb_3"],
+  });
+
+  // WS room.results_updated with results_version=2 promotes Riya (#1) & Kabir (#2), DQs Aarav (rank: null)
+  const wsUpdated = parseLiveRaceWsFrame({
+    type: "room.results_updated",
+    room_id: "rm_dq_winner",
+    version: 21,
+    results_version: 2,
+    reason: "runner_disqualified",
+    podium_ids: ["mb_2", "mb_3"],
+    pending_verification_count: 0,
+    affected_members: [
+      {
+        member_id: "mb_me",
+        previous_rank: 1,
+        new_rank: null,
+        disqualified: true,
+        restored: false,
+        verification_state: "disqualified",
+      },
+      {
+        member_id: "mb_2",
+        previous_rank: 2,
+        new_rank: 1,
+        disqualified: false,
+        restored: false,
+        verification_state: "verified",
+      },
+    ],
+    server_now_ms: 1798520050000,
+  });
+  assert.equal(wsUpdated.type, "room.results_updated");
+  assert.equal(shouldProcessResultsUpdatedEvent(beforeResults.resultsVersion ?? 1, 2), true);
+  assert.equal(
+    shouldProcessResultsUpdatedEvent(2, 1),
+    false,
+    "Lower results_version must be ignored"
+  );
+
+  let machine = initLiveRaceMachine("rm_dq_winner");
+  machine = applyLiveRaceFrameToState(machine, wsUpdated, 1798520050000);
+  assert.equal(machine.lastResultsVersion, 2);
+
+  // Stale WS frame with lower results_version=1 must be ignored by state machine too
+  const staleWs = parseLiveRaceWsFrame({
+    type: "room.results_updated",
+    room_id: "rm_dq_winner",
+    version: 20,
+    results_version: 1,
+    reason: "ranks_adjusted",
+    podium_ids: ["mb_me", "mb_2", "mb_3"],
+  });
+  machine = applyLiveRaceFrameToState(machine, staleWs, 1798520055000);
+  assert.equal(machine.lastResultsVersion, 2);
+  assert.deepEqual(machine.lastResultsPodiumIds, ["mb_2", "mb_3"]);
+
+  const afterDqResults = parseAndMapRaceResultsDto({
+    room_id: "rm_dq_winner",
+    title: "5.0 KM Distance",
+    race_type: "distance",
+    target: 5,
+    unit: "km",
+    code: "SHIFT01",
+    status: "ready",
+    ranked_by: "time",
+    results_version: 2,
+    pending_verification_count: 0,
+    runners: [
+      {
+        rank: 1,
+        original_rank: 2,
+        runner_id: "mb_2",
+        display_name: "Riya",
+        status: "finished",
+        verification_state: "verified",
+        finish_time_s: 1410,
+        distance_m: 5000,
+        is_me: false,
+      },
+      {
+        rank: 2,
+        original_rank: 3,
+        runner_id: "mb_3",
+        display_name: "Kabir",
+        status: "finished",
+        verification_state: "verified",
+        finish_time_s: 1450,
+        distance_m: 5000,
+        is_me: false,
+      },
+      {
+        rank: null,
+        original_rank: 1,
+        runner_id: "mb_me",
+        display_name: "Aarav",
+        status: "finished",
+        verification_state: "disqualified",
+        finish_time_s: 1320,
+        distance_m: 5000,
+        is_me: true,
+      },
+    ],
+    me: {
+      rank: null,
+      original_rank: 1,
+      verification_state: "disqualified",
+      activity_id: "act_winner",
+      can_share: true,
+      can_appeal: true,
+    },
+    podium_ids: ["mb_2", "mb_3"],
+  });
+
+  assert.equal(didPodiumListChange(beforeResults.podiumIds, afterDqResults.podiumIds), true);
+  const afterPodium = buildPodiumCards(afterDqResults);
+  assert.deepEqual(
+    afterPodium.map((s) => s.runner.runnerId),
+    ["mb_2", "mb_3"]
+  );
+  assert.equal(afterPodium.find((s) => s.runner.runnerId === "mb_2")?.isWinner, true);
+
+  const dqMeRunner = afterDqResults.runners.find((r) => r.isMe);
+  assert.equal(dqMeRunner?.rank, null);
+  assert.equal(formatRunnerRankLabel(dqMeRunner?.rank, dqMeRunner?.verificationState), "—");
+
+  const dqActions = resolveResultsActionStates(afterDqResults, false, true);
+  assert.equal(dqActions.isDisqualified, true);
+  assert.equal(dqActions.canShareCard, false, "Share Card must stay disabled when disqualified");
+  assert.equal(dqActions.canRematch, true, "Rematch stays enabled when disqualified");
+  assert.equal(dqActions.canAppeal, true, "Appeal link enabled when can_appeal=true");
+
+  // When can_appeal is false, Appeal link stays hidden/disabled
+  const noAppealActions = resolveResultsActionStates(
+    { ...afterDqResults, me: { ...afterDqResults.me, canAppeal: false } },
+    false,
+    true,
+    false
+  );
+  assert.equal(noAppealActions.canAppeal, false);
+
+  // Appeal restored: rank #1 & podium_ids & can_share restored at results_version=3
+  const restoredWs = parseLiveRaceWsFrame({
+    type: "room.results_updated",
+    room_id: "rm_dq_winner",
+    version: 22,
+    results_version: 3,
+    reason: "runner_restored",
+    podium_ids: ["mb_me", "mb_2", "mb_3"],
+    affected_members: [
+      {
+        member_id: "mb_me",
+        previous_rank: null,
+        new_rank: 1,
+        disqualified: false,
+        restored: true,
+        verification_state: "verified",
+      },
+    ],
+  });
+  machine = applyLiveRaceFrameToState(machine, restoredWs, 1798520060000);
+  assert.equal(machine.lastResultsVersion, 3);
+  assert.equal(machine.lastResultsUpdateReason, "runner_restored");
+
+  const restoredResults = {
+    ...MOCK_DISQUALIFIED_ME.results,
+    resultsVersion: 3,
+    runners: [
+      {
+        rank: 1,
+        originalRank: 1,
+        runnerId: "mb_me",
+        displayName: "Aarav",
+        initial: "A",
+        colorKey: "teal",
+        status: "finished",
+        verificationState: "verified",
+        finishTimeS: 1320,
+        distanceM: 5000,
+        isMe: true,
+      },
+      {
+        rank: 2,
+        originalRank: 2,
+        runnerId: "mb_2",
+        displayName: "Riya",
+        initial: "R",
+        colorKey: "crimson",
+        status: "finished",
+        verificationState: "verified",
+        finishTimeS: 1410,
+        distanceM: 5000,
+        isMe: false,
+      },
+      {
+        rank: 3,
+        originalRank: 3,
+        runnerId: "mb_3",
+        displayName: "Kabir",
+        initial: "K",
+        colorKey: "amber",
+        status: "finished",
+        verificationState: "verified",
+        finishTimeS: 1450,
+        distanceM: 5000,
+        isMe: false,
+      },
+    ],
+    me: {
+      rank: 1,
+      originalRank: 1,
+      verificationState: "verified",
+      activityId: "act_winner",
+      canShare: true,
+      canAppeal: false,
+    },
+    podiumIds: ["mb_me", "mb_2", "mb_3"],
+  };
+  assert.equal(didPodiumListChange(afterDqResults.podiumIds, restoredResults.podiumIds), true);
+  const restoredActions = resolveResultsActionStates(restoredResults, false, true);
+  assert.equal(restoredActions.isDisqualified, false);
+  assert.equal(restoredActions.canShareCard, true);
+  assert.equal(restoredActions.canAppeal, false);
+});
+
+test("Notification deep linking routes affected members cleanly to Race Results and UI has zero @/mocks imports", () => {
+  const fromResultsUpdated = resolveNotificationDeepLink({
+    kind: "room.results_updated",
+    room_id: "rm_notif_1",
+    results_version: "2",
+    reason: "runner_disqualified",
+    verification_state: "verified",
+    new_rank: "1",
+  });
+  assert.deepEqual(fromResultsUpdated, {
+    pathname: "/(tabs)/race-results",
+    params: { room_id: "rm_notif_1" },
+  });
+
+  const fromActivityRejectedInRace = resolveNotificationDeepLink({
+    kind: "activity.rejected",
+    activity_id: "act_99",
+    room_id: "rm_notif_2",
+  });
+  assert.deepEqual(fromActivityRejectedInRace, {
+    pathname: "/(tabs)/race-results",
+    params: { room_id: "rm_notif_2" },
+  });
+
+  const fromSoloActivityRejected = resolveNotificationDeepLink({
+    kind: "activity.rejected",
+    activity_id: "act_solo_1",
+  });
+  assert.deepEqual(fromSoloActivityRejected, {
+    pathname: "/(tabs)/activity-detail",
+    params: { id: "act_solo_1" },
+  });
+
+  // Verify UI components under liverace & activity have zero direct @/mocks imports
+  const root = path.resolve(process.cwd());
+  for (const relDir of ["src/features/liverace", "src/features/activity"]) {
+    const dir = path.join(root, relDir);
+    for (const file of fs.readdirSync(dir).filter((f) => f.endsWith(".tsx"))) {
+      const content = fs.readFileSync(path.join(dir, file), "utf8");
+      assert.equal(content.includes("@/mocks"), false, `${relDir}/${file} must not import @/mocks`);
+    }
+  }
+
+  const resultsScreen = fs.readFileSync(
+    path.join(root, "src/features/liverace/RaceResultsScreen.tsx"),
+    "utf8"
+  );
+  assert.match(resultsScreen, /useFocusEffect/);
+  assert.match(resultsScreen, /onResultsUpdated/);
+  assert.match(resultsScreen, /resultsUpdatedBanner/);
+
+  const rootLayout = fs.readFileSync(path.join(root, "src/app/_layout.tsx"), "utf8");
+  assert.match(rootLayout, /NotificationDeepLinkHost/);
+  assert.match(rootLayout, /resolveNotificationDeepLink/);
 });
