@@ -1,8 +1,10 @@
 import "@/global.css";
 
 import React, { useEffect, useState } from "react";
-import { DarkTheme, ThemeProvider, Stack } from "expo-router";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { Platform } from "react-native";
+import { DarkTheme, ThemeProvider, Stack, useRouter } from "expo-router";
+import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
+import * as Notifications from "expo-notifications";
 import * as SplashScreen from "expo-splash-screen";
 import * as WebBrowser from "expo-web-browser";
 import { StatusBar } from "expo-status-bar";
@@ -20,7 +22,9 @@ import {
   PlusJakartaSans_700Bold,
 } from "@expo-google-fonts/plus-jakarta-sans";
 import { AuthGateSheet, StartActivitySheet, UpgradeNudgeSheet } from "@/components";
+import { resolveNotificationDeepLink } from "@/features/liverace/liveRaceLogic";
 import { StreakTimezoneNoticeHost } from "@/features/streak/StreakTimezoneNotice";
+import { buildHref } from "@/navigation/routes";
 import { ApiError } from "@/services/apiClient";
 import { COLORS } from "@/theme/tokens";
 
@@ -40,6 +44,45 @@ const KINETIC_VOLT_NAV_THEME = {
     notification: COLORS.pulseOrange,
   },
 };
+
+function NotificationDeepLinkHost() {
+  const router = useRouter();
+  const queryClient = useQueryClient();
+
+  useEffect(() => {
+    if (Platform.OS === "web") return;
+    let active = true;
+
+    const handleNotificationResponse = (
+      response: Notifications.NotificationResponse | null | undefined
+    ) => {
+      if (!active || !response) return;
+      const target = resolveNotificationDeepLink(response.notification?.request?.content?.data);
+      if (!target) return;
+      void queryClient.invalidateQueries({ queryKey: ["rooms", "results"] });
+      void queryClient.invalidateQueries({ queryKey: ["activities"] });
+      router.push(buildHref(target.pathname, target.params));
+    };
+
+    if (typeof Notifications.getLastNotificationResponseAsync === "function") {
+      void Notifications.getLastNotificationResponseAsync()
+        .then(handleNotificationResponse)
+        .catch(() => {});
+    }
+
+    const sub =
+      typeof Notifications.addNotificationResponseReceivedListener === "function"
+        ? Notifications.addNotificationResponseReceivedListener(handleNotificationResponse)
+        : null;
+
+    return () => {
+      active = false;
+      sub?.remove();
+    };
+  }, [queryClient, router]);
+
+  return null;
+}
 
 export default function RootLayout() {
   const [queryClient] = useState(
@@ -105,6 +148,7 @@ export default function RootLayout() {
             <AuthGateSheet />
             <UpgradeNudgeSheet />
             <StreakTimezoneNoticeHost />
+            <NotificationDeepLinkHost />
           </BottomSheetModalProvider>
         </ThemeProvider>
       </QueryClientProvider>

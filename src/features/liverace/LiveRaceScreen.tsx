@@ -1,5 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AppState, BackHandler, Linking, Platform, ScrollView, View } from "react-native";
+import {
+  AppState,
+  BackHandler,
+  Linking,
+  Platform,
+  Pressable,
+  ScrollView,
+  View,
+} from "react-native";
 import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
@@ -15,7 +23,7 @@ import {
   type LocationPermissionStatus,
 } from "@/services";
 import { useAppStore } from "@/stores/useAppStore";
-import { COLORS, FONT_FAMILIES, SPACING } from "@/theme/tokens";
+import { COLORS, FONT_FAMILIES, RADII, SPACING } from "@/theme/tokens";
 import type { RoutePoint } from "@/types/domain";
 import { ClusterSheet } from "./ClusterSheet";
 import { LiveLeaveSheet, LiveProUpsellSheet, SavingOverlay } from "./LiveRaceOverlays";
@@ -100,6 +108,7 @@ export function LiveRaceScreen() {
   const [leaveSheetVisible, setLeaveSheetVisible] = useState(false);
   const [upsellVisible, setUpsellVisible] = useState(false);
   const [savingVisible, setSavingVisible] = useState(() => finishHook.hasPersistedRetryForRoom);
+  const [resultsBannerDismissedVersion, setResultsBannerDismissedVersion] = useState(0);
 
   const allowExitRef = useRef(false);
   const didNavigateResultsRef = useRef(false);
@@ -576,6 +585,51 @@ export function LiveRaceScreen() {
                 isOffline={stream.isOffline}
                 isResultsOnly={isResultsOnly}
               />
+
+              {machine.lastResultsVersion > 0 &&
+              machine.lastResultsVersion > resultsBannerDismissedVersion ? (
+                <View
+                  accessibilityRole="alert"
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: SPACING.xs,
+                    padding: SPACING.sm,
+                    borderRadius: RADII.md,
+                    backgroundColor: "rgba(0, 210, 255, 0.12)",
+                    borderWidth: 1,
+                    borderColor: COLORS.electricCyan,
+                  }}
+                >
+                  <View
+                    style={{ flexDirection: "row", alignItems: "center", gap: SPACING.xs, flex: 1 }}
+                  >
+                    <MaterialIcons name="update" size={18} color={COLORS.electricCyan} />
+                    <TelemetryText
+                      variant="bodySm"
+                      color={COLORS.electricCyan}
+                      style={{ fontFamily: FONT_FAMILIES.headlineSemiBold, fontSize: 13, flex: 1 }}
+                    >
+                      {LIVE_RACE_STRINGS.resultsUpdatedBanner}
+                    </TelemetryText>
+                  </View>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Dismiss results updated banner"
+                    onPress={() => setResultsBannerDismissedVersion(machine.lastResultsVersion)}
+                    hitSlop={10}
+                    style={{
+                      width: 28,
+                      height: 28,
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
+                    <MaterialIcons name="close" size={16} color={COLORS.electricCyan} />
+                  </Pressable>
+                </View>
+              ) : null}
 
               {permStatus !== "granted" && datasetMode === "live" ? (
                 <Card

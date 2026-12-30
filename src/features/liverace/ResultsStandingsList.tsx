@@ -6,7 +6,9 @@ import { COLORS, FONT_FAMILIES, RADII, SPACING } from "@/theme/tokens";
 import {
   formatDistanceKmValue,
   formatRunnerPrimaryMetric,
+  formatRunnerRankLabel,
   getLiveRunnerHexColor,
+  getRunnerVerificationPresentation,
 } from "./liveRaceLogic";
 import { LIVE_RACE_STRINGS } from "./strings";
 import type { RaceResultsPayload } from "./types";
@@ -24,9 +26,13 @@ export function ResultsStandingsList({ results }: ResultsStandingsListProps) {
 
       {results.runners.map((runner) => {
         const dotColor = getLiveRunnerHexColor(runner.colorKey);
-        const statusNorm = (runner.status ?? "").trim().toLowerCase();
-        const isLeft = statusNorm === "left";
-        const isDnf = statusNorm === "dnf";
+        const verification = getRunnerVerificationPresentation(
+          runner.verificationState,
+          runner.status
+        );
+        const isDisqualified = verification.key === "disqualified";
+        const isInactive = verification.key === "left" || verification.key === "dnf";
+        const rankLabel = formatRunnerRankLabel(runner.rank, runner.verificationState);
         const primaryMetric = formatRunnerPrimaryMetric(runner, results.rankedBy);
         const distanceLabel = `${formatDistanceKmValue(runner.distanceM)} km`;
 
@@ -34,112 +40,131 @@ export function ResultsStandingsList({ results }: ResultsStandingsListProps) {
           <View
             key={runner.runnerId}
             accessible
-            accessibilityLabel={`Rank ${runner.rank}, ${runner.displayName}${runner.isMe ? " (You)" : ""}, ${distanceLabel}, ${primaryMetric}`}
+            accessibilityLabel={`${isDisqualified ? "Disqualified" : `Rank ${rankLabel}`}, ${runner.displayName}${runner.isMe ? " (You)" : ""}, ${verification.label}, ${distanceLabel}, ${primaryMetric}`}
             style={{
               backgroundColor: runner.isMe ? COLORS.elevated : COLORS.surface,
               borderWidth: 1,
-              borderColor: runner.isMe ? COLORS.primary : COLORS.borderSubtle,
+              borderColor: isDisqualified
+                ? "rgba(239, 68, 68, 0.45)"
+                : runner.isMe
+                  ? COLORS.primary
+                  : COLORS.borderSubtle,
               borderRadius: RADII.lg,
               padding: SPACING.gap,
-              flexDirection: "row",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: SPACING.sm,
+              gap: 6,
             }}
           >
-            <View style={{ flexDirection: "row", alignItems: "center", gap: SPACING.gap, flex: 1 }}>
-              <TelemetryText
-                variant="headlineMd"
-                color={
-                  runner.rank === 1
-                    ? COLORS.royalGold
-                    : runner.isMe
-                      ? COLORS.primary
-                      : COLORS.textSecondary
-                }
-                tabular
-                style={{ fontFamily: FONT_FAMILIES.displayBold, minWidth: 28, fontSize: 20 }}
-              >
-                #{runner.rank}
-              </TelemetryText>
-
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: SPACING.sm,
+              }}
+            >
               <View
-                style={{
-                  width: 10,
-                  height: 10,
-                  borderRadius: RADII.full,
-                  backgroundColor: dotColor,
-                }}
-              />
-
-              <TelemetryText
-                variant="bodyMd"
-                color={
-                  runner.isMe
-                    ? COLORS.primary
-                    : isLeft || isDnf
-                      ? COLORS.textSecondary
-                      : COLORS.textPrimary
-                }
-                numberOfLines={1}
-                style={{ fontFamily: FONT_FAMILIES.headlineSemiBold, fontSize: 15, flex: 1 }}
+                style={{ flexDirection: "row", alignItems: "center", gap: SPACING.gap, flex: 1 }}
               >
-                {runner.isMe ? `${runner.displayName} (You)` : runner.displayName}
-              </TelemetryText>
-            </View>
+                <TelemetryText
+                  variant="headlineMd"
+                  color={
+                    isDisqualified
+                      ? COLORS.error
+                      : runner.rank === 1
+                        ? COLORS.royalGold
+                        : runner.isMe
+                          ? COLORS.primary
+                          : COLORS.textSecondary
+                  }
+                  tabular
+                  style={{ fontFamily: FONT_FAMILIES.displayBold, minWidth: 28, fontSize: 20 }}
+                >
+                  {rankLabel}
+                </TelemetryText>
 
-            <View style={{ flexDirection: "row", alignItems: "center", gap: SPACING.sm }}>
-              {isLeft || isDnf ? (
                 <View
                   style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 4,
-                    paddingHorizontal: 8,
-                    paddingVertical: 3,
+                    width: 10,
+                    height: 10,
                     borderRadius: RADII.full,
-                    backgroundColor: COLORS.elevated,
-                    borderWidth: 1,
-                    borderColor: COLORS.borderSubtle,
+                    backgroundColor: dotColor,
                   }}
-                >
-                  <MaterialIcons
-                    name={isLeft ? "logout" : "timer-off"}
-                    size={12}
-                    color={COLORS.textSecondary}
-                  />
-                  <TelemetryText
-                    variant="labelSm"
-                    color={COLORS.textSecondary}
-                    style={{ fontFamily: FONT_FAMILIES.headlineBold, fontSize: 12 }}
-                  >
-                    {isLeft ? "LEFT" : "DNF"}
-                  </TelemetryText>
-                </View>
-              ) : (
-                <TelemetryText
-                  variant="bodySm"
-                  color={COLORS.textSecondary}
-                  tabular
-                  style={{ fontSize: 13 }}
-                >
-                  {distanceLabel}
-                </TelemetryText>
-              )}
+                />
 
-              <TelemetryText
-                variant="headlineMd"
-                color={
-                  runner.isMe
-                    ? COLORS.primary
-                    : isLeft || isDnf
+                <TelemetryText
+                  variant="bodyMd"
+                  color={
+                    runner.isMe
+                      ? COLORS.primary
+                      : isDisqualified || isInactive
+                        ? COLORS.textSecondary
+                        : COLORS.textPrimary
+                  }
+                  numberOfLines={1}
+                  style={{ fontFamily: FONT_FAMILIES.headlineSemiBold, fontSize: 15, flex: 1 }}
+                >
+                  {runner.isMe ? `${runner.displayName} (You)` : runner.displayName}
+                </TelemetryText>
+              </View>
+
+              <View style={{ flexDirection: "row", alignItems: "center", gap: SPACING.sm }}>
+                {!isInactive ? (
+                  <TelemetryText
+                    variant="bodySm"
+                    color={COLORS.textSecondary}
+                    tabular
+                    style={{ fontSize: 13 }}
+                  >
+                    {distanceLabel}
+                  </TelemetryText>
+                ) : null}
+
+                <TelemetryText
+                  variant="headlineMd"
+                  color={
+                    isDisqualified
                       ? COLORS.textSecondary
-                      : COLORS.textPrimary
-                }
-                tabular
-                style={{ fontFamily: FONT_FAMILIES.displayBold, fontSize: 20 }}
+                      : runner.isMe
+                        ? COLORS.primary
+                        : isInactive
+                          ? COLORS.textSecondary
+                          : COLORS.textPrimary
+                  }
+                  tabular
+                  style={{ fontFamily: FONT_FAMILIES.displayBold, fontSize: 20 }}
+                >
+                  {primaryMetric}
+                </TelemetryText>
+              </View>
+            </View>
+
+            {/* Verification state chip: always icon + text, never colour alone */}
+            <View
+              style={{
+                alignSelf: "flex-start",
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 5,
+                paddingHorizontal: 8,
+                paddingVertical: 3,
+                borderRadius: RADII.full,
+                backgroundColor: verification.chipBg,
+                borderWidth: 1,
+                borderColor: verification.chipBorder,
+                marginLeft: 38,
+              }}
+            >
+              <MaterialIcons
+                name={verification.iconName}
+                size={13}
+                color={verification.accentHex}
+              />
+              <TelemetryText
+                variant="labelSm"
+                color={verification.accentHex}
+                style={{ fontFamily: FONT_FAMILIES.headlineSemiBold, fontSize: 13 }}
               >
-                {primaryMetric}
+                {verification.label}
               </TelemetryText>
             </View>
           </View>

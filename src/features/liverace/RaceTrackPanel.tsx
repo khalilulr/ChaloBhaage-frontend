@@ -12,8 +12,10 @@ import { COLORS, FONT_FAMILIES, RADII, SPACING } from "@/theme/tokens";
 import {
   computeGapChipsFromStandings,
   computeTrackLayout,
+  formatRunnerRankLabel,
   getLiveRunnerHexColor,
   getRunnerStatusMeta,
+  getRunnerVerificationPresentation,
 } from "./liveRaceLogic";
 import { LIVE_RACE_STRINGS } from "./strings";
 import type { LiveRunnerStanding, TrackClusterItem, TrackSingleItem } from "./types";
@@ -87,7 +89,7 @@ function AnimatedSingleNode({
   return (
     <Animated.View
       accessible
-      accessibilityLabel={`${item.runner.displayName}${item.isYou ? " (You)" : ""}, rank ${item.runner.rank}, ${Math.round(item.progressPct)} percent, ${statusMeta.label}`}
+      accessibilityLabel={`${item.runner.displayName}${item.isYou ? " (You)" : ""}, ${item.runner.rank !== null ? `rank ${item.runner.rank}` : "Disqualified"}, ${Math.round(item.progressPct)} percent, ${statusMeta.label}`}
       style={[
         {
           position: "absolute",
@@ -134,7 +136,9 @@ function AnimatedSingleNode({
             fontSize: item.isYou ? 14 : 13,
           }}
         >
-          {showRankNumbers ? String(item.runner.rank) : item.runner.initial}
+          {showRankNumbers && item.runner.rank !== null
+            ? String(item.runner.rank)
+            : item.runner.initial}
         </TelemetryText>
 
         {item.isLeader ? (
@@ -272,7 +276,9 @@ export function RaceTrackPanel({
   const [trackWidth, setTrackWidth] = useState(310);
   const layout = computeTrackLayout(runners, meRunnerId);
   const gapChips = computeGapChipsFromStandings(runners, meRunnerId);
-  const orderedRunners = [...runners].sort((a, b) => a.rank - b.rank);
+  const orderedRunners = [...runners].sort(
+    (a, b) => (a.rank ?? Number.MAX_SAFE_INTEGER) - (b.rank ?? Number.MAX_SAFE_INTEGER)
+  );
 
   return (
     <Card variant="surface" padding={SPACING.md} style={{ gap: SPACING.gap }}>
@@ -431,6 +437,11 @@ export function RaceTrackPanel({
           {orderedRunners.map((r) => {
             const isYou = Boolean(meRunnerId && r.runnerId === meRunnerId);
             const statusMeta = getRunnerStatusMeta(r.status);
+            const hasVerifState = Boolean(r.verificationState && r.verificationState.trim());
+            const verifMeta = hasVerifState
+              ? getRunnerVerificationPresentation(r.verificationState, r.status)
+              : null;
+            const rankLabel = formatRunnerRankLabel(r.rank, r.verificationState);
             const dotColor = getLiveRunnerHexColor(r.colorKey);
             return (
               <View
@@ -444,7 +455,12 @@ export function RaceTrackPanel({
                   borderRadius: RADII.md,
                   backgroundColor: isYou ? COLORS.elevated : COLORS.canvas,
                   borderWidth: 1,
-                  borderColor: isYou ? COLORS.primary : COLORS.borderSubtle,
+                  borderColor:
+                    verifMeta?.key === "disqualified"
+                      ? COLORS.error
+                      : isYou
+                        ? COLORS.primary
+                        : COLORS.borderSubtle,
                 }}
               >
                 <View
@@ -457,13 +473,34 @@ export function RaceTrackPanel({
                 />
                 <TelemetryText
                   variant="bodySm"
-                  color={isYou ? COLORS.primary : COLORS.textPrimary}
+                  color={
+                    verifMeta?.key === "disqualified"
+                      ? COLORS.textSecondary
+                      : isYou
+                        ? COLORS.primary
+                        : COLORS.textPrimary
+                  }
                   tabular
                   style={{ fontFamily: FONT_FAMILIES.headlineSemiBold, fontSize: 13 }}
                 >
-                  #{r.rank} {r.displayName} {Math.round(r.progressPct)}%
+                  {rankLabel} {r.displayName} {Math.round(r.progressPct)}%
                 </TelemetryText>
-                {statusMeta.kind !== "active" ? (
+                {verifMeta ? (
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
+                    <MaterialIcons
+                      name={verifMeta.iconName}
+                      size={13}
+                      color={verifMeta.accentHex}
+                    />
+                    <TelemetryText
+                      variant="bodySm"
+                      color={verifMeta.accentHex}
+                      style={{ fontSize: 13 }}
+                    >
+                      {verifMeta.shortLabel}
+                    </TelemetryText>
+                  </View>
+                ) : statusMeta.kind !== "active" ? (
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 2 }}>
                     <MaterialIcons
                       name={statusMeta.iconName}
