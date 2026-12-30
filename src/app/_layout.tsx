@@ -1,8 +1,9 @@
 import "@/global.css";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Platform } from "react-native";
-import { DarkTheme, ThemeProvider, Stack, useRouter } from "expo-router";
+import { DarkTheme, ThemeProvider, Stack, useRouter, useSegments } from "expo-router";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import * as Notifications from "expo-notifications";
 import * as SplashScreen from "expo-splash-screen";
@@ -24,8 +25,10 @@ import {
 import { AuthGateSheet, StartActivitySheet, UpgradeNudgeSheet } from "@/components";
 import { resolveNotificationDeepLink } from "@/features/liverace/liveRaceLogic";
 import { StreakTimezoneNoticeHost } from "@/features/streak/StreakTimezoneNotice";
-import { buildHref } from "@/navigation/routes";
+import { buildHref, ROUTES } from "@/navigation/routes";
 import { ApiError } from "@/services/apiClient";
+import { raceService } from "@/services/race";
+import { useAppStore } from "@/stores/useAppStore";
 import { COLORS } from "@/theme/tokens";
 
 WebBrowser.maybeCompleteAuthSession();
@@ -84,6 +87,82 @@ function NotificationDeepLinkHost() {
   return null;
 }
 
+/**
+ * Recovers un-uploaded race runs after a force-close or missed `race.ended` event when the user
+ * reopens the app cleanly onto Home or any non-tracking route.
+ */
+function RaceSessionRecoveryHost() {
+  const router = useRouter();
+  const segments = useSegments() as string[];
+  const hasHydrated = useAppStore((s) => s.hasHydrated);
+  const isAuthenticated = useAppStore((s) => s.isAuthenticated);
+  const isGuestMode = useAppStore((s) => s.isGuestMode);
+  const isOffline = useAppStore((s) => s.isOffline);
+  const pendingRaceFinish = useAppStore((s) => s.pendingRaceFinish);
+  const activeRaceSession = useAppStore((s) => s.activeRaceSession);
+  const checkedSessionKeyRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!hasHydrated || isOffline) return;
+    if (!isAuthenticated && !isGuestMode) return;
+    const inSplashOrAuth =
+      segments.length === 0 || segments[0] === "(auth)" || segments[0] === "(onboarding)";
+    const alreadyOnRaceScreen = segments.includes("live-race") || segments.includes("race-results");
+    if (inSplashOrAuth || alreadyOnRaceScreen) return;
+
+    if (pendingRaceFinish?.roomId) {
+      const key = `pending:${pendingRaceFinish.roomId}`;
+      if (checkedSessionKeyRef.current === key) return;
+      checkedSessionKeyRef.current = key;
+      router.replace(
+        buildHref(ROUTES.liveMultiplayerRace, {
+          roomId: pendingRaceFinish.roomId,
+        })
+      );
+      return;
+    }
+
+    if (
+      activeRaceSession?.roomId &&
+      activeRaceSession.startedAtMs &&
+      !activeRaceSession.explicitlyLeft
+    ) {
+      const key = `session:${activeRaceSession.roomId}`;
+      if (checkedSessionKeyRef.current === key) return;
+      checkedSessionKeyRef.current = key;
+
+      void raceService
+        .fetchRoom(activeRaceSession.roomId)
+        .then((snap) => {
+          if (snap.status === "finished" || snap.status === "live" || snap.status === "running") {
+            router.replace(
+              buildHref(ROUTES.liveMultiplayerRace, {
+                roomId: snap.roomId,
+                code: snap.code,
+              })
+            );
+          } else {
+            checkedSessionKeyRef.current = null;
+          }
+        })
+        .catch(() => {
+          checkedSessionKeyRef.current = null;
+        });
+    }
+  }, [
+    activeRaceSession,
+    hasHydrated,
+    isAuthenticated,
+    isGuestMode,
+    isOffline,
+    pendingRaceFinish,
+    router,
+    segments,
+  ]);
+
+  return null;
+}
+
 export default function RootLayout() {
   const [queryClient] = useState(
     () =>
@@ -125,33 +204,36 @@ export default function RootLayout() {
 
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: COLORS.canvas }}>
-      <QueryClientProvider client={queryClient}>
-        <ThemeProvider value={KINETIC_VOLT_NAV_THEME}>
-          <BottomSheetModalProvider>
-            <StatusBar style="light" />
-            <Stack
-              screenOptions={{
-                headerShown: false,
-                contentStyle: { backgroundColor: COLORS.canvas },
-                animation: "slide_from_right",
-              }}
-            >
-              <Stack.Screen name="index" />
-              <Stack.Screen name="(auth)" />
-              <Stack.Screen name="(onboarding)" />
-              <Stack.Screen name="(tabs)" />
-              <Stack.Screen name="(tracking)" options={{ gestureEnabled: false }} />
-              <Stack.Screen name="(modals)" options={{ presentation: "modal" }} />
-              <Stack.Screen name="(showcase)" />
-            </Stack>
-            <StartActivitySheet />
-            <AuthGateSheet />
-            <UpgradeNudgeSheet />
-            <StreakTimezoneNoticeHost />
-            <NotificationDeepLinkHost />
-          </BottomSheetModalProvider>
-        </ThemeProvider>
-      </QueryClientProvider>
+      <SafeAreaProvider>
+        <QueryClientProvider client={queryClient}>
+          <ThemeProvider value={KINETIC_VOLT_NAV_THEME}>
+            <BottomSheetModalProvider>
+              <StatusBar style="light" />
+              <Stack
+                screenOptions={{
+                  headerShown: false,
+                  contentStyle: { backgroundColor: COLORS.canvas },
+                  animation: "slide_from_right",
+                }}
+              >
+                <Stack.Screen name="index" />
+                <Stack.Screen name="(auth)" />
+                <Stack.Screen name="(onboarding)" />
+                <Stack.Screen name="(tabs)" />
+                <Stack.Screen name="(tracking)" options={{ gestureEnabled: false }} />
+                <Stack.Screen name="(modals)" options={{ presentation: "modal" }} />
+                <Stack.Screen name="(showcase)" />
+              </Stack>
+              <StartActivitySheet />
+              <AuthGateSheet />
+              <UpgradeNudgeSheet />
+              <StreakTimezoneNoticeHost />
+              <NotificationDeepLinkHost />
+              <RaceSessionRecoveryHost />
+            </BottomSheetModalProvider>
+          </ThemeProvider>
+        </QueryClientProvider>
+      </SafeAreaProvider>
     </GestureHandlerRootView>
   );
 }

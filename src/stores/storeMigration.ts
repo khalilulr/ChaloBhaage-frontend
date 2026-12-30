@@ -18,6 +18,7 @@ export interface ActiveRaceSession {
   startedAtMs?: number | null;
   distanceM?: number;
   trackPoints?: RoutePoint[];
+  explicitlyLeft?: boolean;
 }
 
 export type PendingRaceFinishStep = "finish_initial" | "upload_activity" | "finish_attach";
@@ -200,6 +201,7 @@ function sanitizeActiveRaceSession(raw: unknown): ActiveRaceSession | null {
         ? candidate.distanceM
         : 0,
     trackPoints,
+    explicitlyLeft: Boolean(candidate.explicitlyLeft),
   };
 }
 

@@ -130,6 +130,7 @@ export function useLiveRaceStream(
   const [machine, setMachine] = useState<LiveRaceMachineState>(() => initLiveRaceMachine(roomId));
   const [roomSnapshot, setRoomSnapshot] = useState<RoomStatePayload | null>(null);
   const [wsStatus, setWsStatus] = useState<WsConnectionStatus>("idle");
+  const [wsConnectTick, setWsConnectTick] = useState(0);
   const [hasSettledFirstFetch, setHasSettledFirstFetch] = useState(false);
   const [fetchError, setFetchError] = useState<MappedRaceError | null>(null);
 
@@ -137,6 +138,8 @@ export function useLiveRaceStream(
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const heartbeatTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
+  const lastServerMessageAtMsRef = useRef<number>(0);
+  const reconnectNowRef = useRef<(() => void) | null>(null);
   const knownResultsVersionRef = useRef(options?.knownResultsVersion ?? 0);
   const lastNotifiedResultsVersionRef = useRef(0);
   const onResultsUpdatedRef = useRef(options?.onResultsUpdated);
@@ -224,18 +227,42 @@ export function useLiveRaceStream(
     return () => clearTimeout(t);
   }, [loadSnapshot]);
 
-  // Refetch snapshot on foreground resume
+  const ensureConnected = useCallback(() => {
+    if (datasetMode !== "live" || !roomId || isOffline || closedByClientRef.current) return;
+    const sock = wsRef.current;
+    const isStale =
+      sock &&
+      sock.readyState === WebSocket.OPEN &&
+      lastServerMessageAtMsRef.current > 0 &&
+      Date.now() - lastServerMessageAtMsRef.current > 20_000;
+    if (isStale && sock) {
+      try {
+        sock.close(4000, "Stale socket");
+      } catch {
+        // Ignore close error
+      }
+      wsRef.current = null;
+      reconnectNowRef.current?.();
+      return;
+    }
+    if (!sock || sock.readyState === WebSocket.CLOSED || sock.readyState === WebSocket.CLOSING) {
+      reconnectNowRef.current?.();
+    }
+  }, [datasetMode, isOffline, roomId]);
+
+  // Refetch snapshot and revive WebSocket immediately on foreground resume
   useEffect(() => {
     if (datasetMode !== "live" || !roomId) return;
     let lastState = AppState.currentState;
     const sub = AppState.addEventListener("change", (nextState: AppStateStatus) => {
       if (lastState !== "active" && nextState === "active") {
         void loadSnapshot();
+        ensureConnected();
       }
       lastState = nextState;
     });
     return () => sub.remove();
-  }, [datasetMode, loadSnapshot, roomId]);
+  }, [datasetMode, ensureConnected, loadSnapshot, roomId]);
 
   useEffect(() => {
     if (datasetMode !== "live" || !roomId || isOffline) {
@@ -260,6 +287,10 @@ export function useLiveRaceStream(
 
     const connect = () => {
       if (closedByClientRef.current) return;
+      if (reconnectTimerRef.current) {
+        clearTimeout(reconnectTimerRef.current);
+        reconnectTimerRef.current = null;
+      }
       const url = resolveRoomWsUrl(roomId, token);
       setWsStatus(attempt === 0 ? "connecting" : "reconnecting");
 
@@ -273,20 +304,37 @@ export function useLiveRaceStream(
         }
         const wasReconnect = attempt > 0;
         attempt = 0;
+        lastServerMessageAtMsRef.current = Date.now();
         setWsStatus("connected");
+        setWsConnectTick((t) => t + 1);
         if (wasReconnect) {
           void loadSnapshot();
         }
         socket.send(JSON.stringify({ type: "subscribe" }));
         if (heartbeatTimerRef.current) clearInterval(heartbeatTimerRef.current);
         heartbeatTimerRef.current = setInterval(() => {
-          if (socket.readyState === WebSocket.OPEN) {
-            socket.send(JSON.stringify({ type: "ping" }));
+          if (socket.readyState !== WebSocket.OPEN) return;
+          if (
+            lastServerMessageAtMsRef.current > 0 &&
+            Date.now() - lastServerMessageAtMsRef.current > 22_000
+          ) {
+            try {
+              socket.close(4001, "Heartbeat timeout");
+            } catch {
+              // Ignore close error
+            }
+            return;
           }
-        }, 15_000);
+          try {
+            socket.send(JSON.stringify({ type: "ping" }));
+          } catch {
+            // Let onclose/watchdog handle reconnect
+          }
+        }, 10_000);
       };
 
       socket.onmessage = (event) => {
+        lastServerMessageAtMsRef.current = Date.now();
         try {
           const parsedJson = JSON.parse(String(event.data));
           const frame = parseLiveRaceWsFrame(parsedJson);
@@ -321,6 +369,9 @@ export function useLiveRaceStream(
           clearInterval(heartbeatTimerRef.current);
           heartbeatTimerRef.current = null;
         }
+        if (wsRef.current === socket) {
+          wsRef.current = null;
+        }
         if (closedByClientRef.current) return;
         attempt += 1;
         setWsStatus("reconnecting");
@@ -329,10 +380,16 @@ export function useLiveRaceStream(
       };
     };
 
+    reconnectNowRef.current = () => {
+      attempt = 0;
+      connect();
+    };
+
     const startTimer = setTimeout(connect, 0);
 
     return () => {
       clearTimeout(startTimer);
+      reconnectNowRef.current = null;
       closedByClientRef.current = true;
       clearTimers();
       if (wsRef.current) {
@@ -343,14 +400,23 @@ export function useLiveRaceStream(
     };
   }, [datasetMode, isOffline, loadSnapshot, queryClient, roomId]);
 
-  const sendRawWsMessage = useCallback((serializedJson: string): boolean => {
-    const sock = wsRef.current;
-    if (!sock || sock.readyState !== WebSocket.OPEN) {
-      return false;
-    }
-    sock.send(serializedJson);
-    return true;
-  }, []);
+  const sendRawWsMessage = useCallback(
+    (serializedJson: string): boolean => {
+      const sock = wsRef.current;
+      if (!sock || sock.readyState !== WebSocket.OPEN) {
+        ensureConnected();
+        return false;
+      }
+      try {
+        sock.send(serializedJson);
+        return true;
+      } catch {
+        ensureConnected();
+        return false;
+      }
+    },
+    [ensureConnected]
+  );
 
   const connectionStatus: WsConnectionStatus =
     datasetMode !== "live" ? "connected" : isOffline ? "idle" : wsStatus;
@@ -359,10 +425,12 @@ export function useLiveRaceStream(
     machine,
     roomSnapshot,
     connectionStatus,
+    wsConnectTick,
     isOffline,
     isInitialLoading: !hasSettledFirstFetch && !roomSnapshot && machine.runners.length === 0,
     fetchError,
     refetch: loadSnapshot,
+    ensureConnected,
     sendRawWsMessage,
   };
 }

@@ -8,7 +8,9 @@ import {
   formatDurationMMSS,
   formatPaceLabel,
   haversineDistanceKm,
+  sumTrackDistanceMeters,
   type GpsSignalQuality,
+  type GpsStepFilterConfig,
 } from "./geoMath";
 
 export {
@@ -17,8 +19,9 @@ export {
   formatDurationMMSS,
   formatPaceLabel,
   haversineDistanceKm,
+  sumTrackDistanceMeters,
 };
-export type { GpsSignalQuality };
+export type { GpsSignalQuality, GpsStepFilterConfig };
 
 export const GUEST_RUN_LOCATION_TASK = "chalobhaage-guest-run-location";
 
@@ -153,24 +156,32 @@ class ExpoRunRecorder implements RunRecorderService {
 
       if (Platform.OS !== "web") {
         const bgPerm = await Location.getBackgroundPermissionsAsync().catch(() => null);
-        if (bgPerm?.status === "granted") {
-          const taskAvail = await TaskManager.isAvailableAsync().catch(() => false);
-          if (taskAvail) {
-            await Location.startLocationUpdatesAsync(GUEST_RUN_LOCATION_TASK, {
-              accuracy: Location.Accuracy.Balanced,
-              timeInterval: 5000,
-              distanceInterval: 10,
-              showsBackgroundLocationIndicator: true,
-              foregroundService: {
-                notificationTitle:
-                  callbacks.foregroundNotification?.title ?? "ChaloBhaage Run Active",
-                notificationBody:
-                  callbacks.foregroundNotification?.body ?? "Recording your GPS run locally.",
-                notificationColor: callbacks.foregroundNotification?.color ?? "#C8FF00",
-              },
-            }).catch(() => {});
-            this.backgroundStarted = true;
-          }
+        if (bgPerm && bgPerm.status !== "granted" && bgPerm.canAskAgain) {
+          await Location.requestBackgroundPermissionsAsync().catch(() => null);
+        }
+        const taskAvail = await TaskManager.isAvailableAsync().catch(() => false);
+        if (taskAvail) {
+          // Always start Android foreground-service location updates while app is active so
+          // screen lock and background app switching continue delivering GPS fixes.
+          await Location.startLocationUpdatesAsync(GUEST_RUN_LOCATION_TASK, {
+            accuracy: Location.Accuracy.BestForNavigation,
+            timeInterval: 2000,
+            distanceInterval: 2,
+            deferredUpdatesInterval: 0,
+            deferredUpdatesDistance: 0,
+            showsBackgroundLocationIndicator: true,
+            pausesUpdatesAutomatically: false,
+            foregroundService: {
+              notificationTitle:
+                callbacks.foregroundNotification?.title ?? "ChaloBhaage Run Active",
+              notificationBody: callbacks.foregroundNotification?.body ?? "Recording your GPS run.",
+              notificationColor: callbacks.foregroundNotification?.color ?? "#C8FF00",
+            },
+          })
+            .then(() => {
+              this.backgroundStarted = true;
+            })
+            .catch(() => {});
         }
       }
 

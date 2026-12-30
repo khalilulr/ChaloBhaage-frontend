@@ -88,23 +88,30 @@ export function LobbyScreen() {
     lobby.machine.startedLiveMode !== null ||
     mockCountdownDone;
 
-  // Navigate to live race once room.started arrives (or mock countdown finishes).
+  // Navigate to live race once room.started arrives (or if room already finished while away,
+  // route to live-race so any un-uploaded run is saved cleanly instead of getting stuck in lobby).
   useEffect(() => {
-    if (!room || !isLiveStarted || didNavigateLiveRef.current) return;
-    didNavigateLiveRef.current = true;
-    allowExitRef.current = true;
-    setLeaveConfirmOpen(false);
-    setRunnerToRemove(null);
-    router.replace(
-      buildHref(ROUTES.liveMultiplayerRace, {
-        roomId: room.roomId,
-        code: room.code,
-        liveMode:
-          lobby.machine.startedLiveMode === "live" || room.livePositionsMode === "live"
-            ? "live"
-            : "results_only",
-      })
-    );
+    if (!room || didNavigateLiveRef.current) return undefined;
+    if (isLiveStarted || room.status === "finished") {
+      didNavigateLiveRef.current = true;
+      allowExitRef.current = true;
+      const t = setTimeout(() => {
+        setLeaveConfirmOpen(false);
+        setRunnerToRemove(null);
+        router.replace(
+          buildHref(ROUTES.liveMultiplayerRace, {
+            roomId: room.roomId,
+            code: room.code,
+            liveMode:
+              lobby.machine.startedLiveMode === "live" || room.livePositionsMode === "live"
+                ? "live"
+                : "results_only",
+          })
+        );
+      }, 0);
+      return () => clearTimeout(t);
+    }
+    return undefined;
   }, [isLiveStarted, lobby.machine.startedLiveMode, room, router]);
 
   // Clear persisted active session if removed or closed.
