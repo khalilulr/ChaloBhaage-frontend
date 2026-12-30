@@ -17,6 +17,7 @@ import type {
   RaceResultsPayload,
   ResumableFinishAttempt,
   RunnerPathSeries,
+  RunnerVerificationState,
   SubmitRaceActivityPayload,
   SubmitRaceActivityTrackPoint,
   TrackLayoutItem,
@@ -111,10 +112,134 @@ export function getRunnerStatusMeta(status: LiveRunnerStatus): {
   };
 }
 
+export interface RunnerVerificationPresentation {
+  key: "verified" | "pending" | "under_review" | "disqualified" | "left" | "dnf" | "unknown";
+  label: string;
+  shortLabel: string;
+  podiumChipLabel: string | null;
+  iconName:
+    "verified" | "hourglass-top" | "schedule" | "block" | "logout" | "timer-off" | "help-outline";
+  accentHex: string;
+  chipBg: string;
+  chipBorder: string;
+}
+
+export function getRunnerVerificationPresentation(
+  verificationState?: RunnerVerificationState | null,
+  fallbackStatus?: string | null
+): RunnerVerificationPresentation {
+  const norm = (verificationState ?? "").trim().toLowerCase();
+  const statusNorm = (fallbackStatus ?? "").trim().toLowerCase();
+  const resolved =
+    norm || (statusNorm === "left" ? "left" : statusNorm === "dnf" ? "dnf" : "verified");
+
+  if (resolved === "verified") {
+    return {
+      key: "verified",
+      label: "Verified",
+      shortLabel: "Verified",
+      podiumChipLabel: null,
+      iconName: "verified",
+      accentHex: "#10B981",
+      chipBg: "rgba(16, 185, 129, 0.14)",
+      chipBorder: "rgba(16, 185, 129, 0.4)",
+    };
+  }
+  if (resolved === "pending") {
+    return {
+      key: "pending",
+      label: "Result pending verification",
+      shortLabel: "Pending verification",
+      podiumChipLabel: "Pending verification",
+      iconName: "hourglass-top",
+      accentHex: "#F59E0B",
+      chipBg: "rgba(245, 158, 11, 0.14)",
+      chipBorder: "rgba(245, 158, 11, 0.45)",
+    };
+  }
+  if (resolved === "under_review") {
+    return {
+      key: "under_review",
+      label: "Under review",
+      shortLabel: "Under review",
+      podiumChipLabel: "Under review",
+      iconName: "schedule",
+      accentHex: "#F59E0B",
+      chipBg: "rgba(245, 158, 11, 0.14)",
+      chipBorder: "rgba(245, 158, 11, 0.45)",
+    };
+  }
+  if (resolved === "disqualified") {
+    return {
+      key: "disqualified",
+      label: "Disqualified",
+      shortLabel: "Disqualified",
+      podiumChipLabel: null,
+      iconName: "block",
+      accentHex: "#EF4444",
+      chipBg: "rgba(239, 68, 68, 0.14)",
+      chipBorder: "rgba(239, 68, 68, 0.45)",
+    };
+  }
+  if (resolved === "left") {
+    return {
+      key: "left",
+      label: "Left",
+      shortLabel: "Left",
+      podiumChipLabel: null,
+      iconName: "logout",
+      accentHex: "#94A3B8",
+      chipBg: "rgba(148, 163, 184, 0.12)",
+      chipBorder: "rgba(148, 163, 184, 0.3)",
+    };
+  }
+  if (resolved === "dnf") {
+    return {
+      key: "dnf",
+      label: "DNF",
+      shortLabel: "DNF",
+      podiumChipLabel: null,
+      iconName: "timer-off",
+      accentHex: "#94A3B8",
+      chipBg: "rgba(148, 163, 184, 0.12)",
+      chipBorder: "rgba(148, 163, 184, 0.3)",
+    };
+  }
+
+  return {
+    key: "unknown",
+    label: "Status updated",
+    shortLabel: "Status updated",
+    podiumChipLabel: null,
+    iconName: "help-outline",
+    accentHex: "#94A3B8",
+    chipBg: "rgba(148, 163, 184, 0.12)",
+    chipBorder: "rgba(148, 163, 184, 0.3)",
+  };
+}
+
+export function formatRunnerRankLabel(
+  rank: number | null | undefined,
+  verificationState?: RunnerVerificationState | null
+): string {
+  if (
+    rank === null ||
+    rank === undefined ||
+    !Number.isFinite(rank) ||
+    (verificationState ?? "").trim().toLowerCase() === "disqualified"
+  ) {
+    return "—";
+  }
+  return `#${Math.max(1, Math.round(rank))}`;
+}
+
 export function initLiveRaceMachine(roomId: string | null = null): LiveRaceMachineState {
   return {
     roomId,
     lastAppliedVersion: 0,
+    lastResultsVersion: 0,
+    lastResultsUpdateReason: null,
+    lastResultsPodiumIds: null,
     clockOffsetMs: 0,
     raceMeta: null,
     meRunnerId: null,
@@ -150,7 +275,7 @@ export function applyLiveRaceFrameToState(
     const meRunner = frame.meRunnerId
       ? (frame.runners.find((r) => r.runnerId === frame.meRunnerId) ?? null)
       : (prev.runners.find((r) => r.runnerId === prev.meRunnerId) ?? null);
-    const nextMeRank = meRunner ? meRunner.rank : prev.lastMeRank;
+    const nextMeRank = meRunner && meRunner.rank !== null ? meRunner.rank : prev.lastMeRank;
     const overtook =
       prev.lastMeRank !== null &&
       nextMeRank !== null &&
@@ -201,7 +326,72 @@ export function applyLiveRaceFrameToState(
     };
   }
 
+  if (frame.type === "room.results_updated") {
+    // Ignore stale room.results_updated events with a lower results_version.
+    if (frame.resultsVersion < prev.lastResultsVersion) {
+      return prev;
+    }
+    const nextRunners =
+      frame.runners && frame.runners.length > 0
+        ? frame.runners.map((nextRunner) => {
+            const existing = prev.runners.find((r) => r.runnerId === nextRunner.runnerId);
+            return existing
+              ? {
+                  ...existing,
+                  rank: nextRunner.rank,
+                  status: nextRunner.status,
+                  verificationState: nextRunner.verificationState ?? existing.verificationState,
+                  distanceM: Math.max(existing.distanceM, nextRunner.distanceM),
+                }
+              : nextRunner;
+          })
+        : frame.affectedMembers && prev.runners.length > 0
+          ? prev.runners.map((existing) => {
+              const affected = frame.affectedMembers?.find((m) => m.memberId === existing.runnerId);
+              if (!affected) return existing;
+              return {
+                ...existing,
+                rank: affected.disqualified ? null : affected.newRank,
+                verificationState: affected.verificationState,
+              };
+            })
+          : prev.runners;
+
+    return {
+      ...prev,
+      roomId: frame.roomId || prev.roomId,
+      lastAppliedVersion:
+        frame.version > 0
+          ? Math.max(prev.lastAppliedVersion, frame.version)
+          : prev.lastAppliedVersion,
+      lastResultsVersion: frame.resultsVersion,
+      lastResultsUpdateReason: frame.reason,
+      lastResultsPodiumIds: frame.podiumIds,
+      clockOffsetMs: frame.serverNowMs - localNowMs,
+      runners: nextRunners,
+    };
+  }
+
   return prev;
+}
+
+export function shouldProcessResultsUpdatedEvent(
+  knownResultsVersion: number,
+  incomingResultsVersion: number
+): boolean {
+  if (!Number.isFinite(incomingResultsVersion) || incomingResultsVersion <= 0) {
+    return false;
+  }
+  return incomingResultsVersion >= Math.max(0, knownResultsVersion);
+}
+
+export function didPodiumListChange(
+  prevPodiumIds: readonly string[] | null | undefined,
+  nextPodiumIds: readonly string[] | null | undefined
+): boolean {
+  if (!prevPodiumIds || !nextPodiumIds) return false;
+  if (prevPodiumIds.length !== nextPodiumIds.length) return true;
+  return prevPodiumIds.some((id, idx) => nextPodiumIds[idx] !== id);
 }
 
 export function formatRaceTargetBadge(race: LiveRaceMeta | null): string {
@@ -350,7 +540,9 @@ export function computeTrackLayout(
 
   const showRankNumbers = runners.length <= 6;
   const leaderPct = runners.reduce((max, r) => Math.max(max, r.progressPct), 0);
-  const leaderId = runners.find((r) => r.rank === 1)?.runnerId ?? runners[0].runnerId;
+  const leaderId =
+    runners.find((r) => r.rank === 1 && r.verificationState !== "disqualified")?.runnerId ??
+    runners[0].runnerId;
   const shouldCluster = runners.length > 8;
 
   const singles: TrackLayoutItem[] = [];
@@ -358,7 +550,9 @@ export function computeTrackLayout(
 
   for (const runner of runners) {
     const isYou = Boolean(meRunnerId && runner.runnerId === meRunnerId);
-    const isLeader = runner.runnerId === leaderId || runner.rank === 1;
+    const isLeader =
+      runner.verificationState !== "disqualified" &&
+      (runner.runnerId === leaderId || runner.rank === 1);
     if (!shouldCluster || isYou || isLeader) {
       singles.push({
         kind: "single",
@@ -391,7 +585,9 @@ export function computeTrackLayout(
 
     for (const [bin, group] of buckets.entries()) {
       if (group.length >= 2) {
-        const ordered = [...group].sort((a, b) => a.rank - b.rank);
+        const ordered = [...group].sort(
+          (a, b) => (a.rank ?? Number.MAX_SAFE_INTEGER) - (b.rank ?? Number.MAX_SAFE_INTEGER)
+        );
         const avgPct = ordered.reduce((sum, r) => sum + r.progressPct, 0) / ordered.length;
         singles.push({
           kind: "cluster",
@@ -839,51 +1035,52 @@ export interface PodiumDisplayCard {
   isWinner: boolean;
   heightTier: "tall" | "medium" | "short";
   metricLabel: string;
+  podiumChipLabel: string | null;
+  verification: RunnerVerificationPresentation;
 }
 
 /**
  * Builds visual podium cards strictly from server `podium_ids` & `ranked_by`.
  * Ties share the same server `rank`. Supports 1, 2, or 3 finishers cleanly.
+ * Disqualified runners are excluded even if stale data carried them.
  */
 export function buildPodiumCards(results: RaceResultsPayload): PodiumDisplayCard[] {
   const podiumRunners: RaceResultRunner[] = [];
   for (const id of results.podiumIds) {
-    const found = results.runners.find((r) => r.runnerId === id);
+    const found = results.runners.find(
+      (r) => r.runnerId === id && r.verificationState !== "disqualified" && r.rank !== null
+    );
     if (found && podiumRunners.length < 3) {
       podiumRunners.push(found);
     }
   }
   if (podiumRunners.length === 0) return [];
 
+  const toSlot = (
+    runner: RaceResultRunner,
+    visualOrder: 0 | 1 | 2,
+    heightTier: "tall" | "medium" | "short"
+  ): PodiumDisplayCard => {
+    const verification = getRunnerVerificationPresentation(runner.verificationState, runner.status);
+    return {
+      runner,
+      visualOrder,
+      isWinner: runner.rank === 1 && verification.key !== "disqualified",
+      heightTier,
+      metricLabel: formatRunnerPrimaryMetric(runner, results.rankedBy),
+      podiumChipLabel: verification.podiumChipLabel,
+      verification,
+    };
+  };
+
   if (podiumRunners.length === 1) {
-    const r = podiumRunners[0];
-    return [
-      {
-        runner: r,
-        visualOrder: 1,
-        isWinner: r.rank === 1,
-        heightTier: "tall",
-        metricLabel: formatRunnerPrimaryMetric(r, results.rankedBy),
-      },
-    ];
+    return [toSlot(podiumRunners[0], 1, "tall")];
   }
 
   if (podiumRunners.length === 2) {
     return [
-      {
-        runner: podiumRunners[0],
-        visualOrder: 0,
-        isWinner: podiumRunners[0].rank === 1,
-        heightTier: "tall",
-        metricLabel: formatRunnerPrimaryMetric(podiumRunners[0], results.rankedBy),
-      },
-      {
-        runner: podiumRunners[1],
-        visualOrder: 1,
-        isWinner: podiumRunners[1].rank === 1,
-        heightTier: podiumRunners[1].rank === 1 ? "tall" : "medium",
-        metricLabel: formatRunnerPrimaryMetric(podiumRunners[1], results.rankedBy),
-      },
+      toSlot(podiumRunners[0], 0, "tall"),
+      toSlot(podiumRunners[1], 1, podiumRunners[1].rank === 1 ? "tall" : "medium"),
     ];
   }
 
@@ -892,45 +1089,35 @@ export function buildPodiumCards(results: RaceResultsPayload): PodiumDisplayCard
   const second = podiumRunners[1];
   const third = podiumRunners[2];
   return [
-    {
-      runner: second,
-      visualOrder: 0,
-      isWinner: second.rank === 1,
-      heightTier: second.rank === 1 ? "tall" : "medium",
-      metricLabel: formatRunnerPrimaryMetric(second, results.rankedBy),
-    },
-    {
-      runner: first,
-      visualOrder: 1,
-      isWinner: first.rank === 1,
-      heightTier: "tall",
-      metricLabel: formatRunnerPrimaryMetric(first, results.rankedBy),
-    },
-    {
-      runner: third,
-      visualOrder: 2,
-      isWinner: third.rank === 1,
-      heightTier: third.rank === 1 ? "tall" : third.rank === 2 ? "medium" : "short",
-      metricLabel: formatRunnerPrimaryMetric(third, results.rankedBy),
-    },
+    toSlot(second, 0, second.rank === 1 ? "tall" : "medium"),
+    toSlot(first, 1, "tall"),
+    toSlot(third, 2, third.rank === 1 ? "tall" : third.rank === 2 ? "medium" : "short"),
   ];
 }
 
 export interface ResultsActionStates {
+  isDisqualified: boolean;
   canViewRun: boolean;
   viewRunDisabledReason: string | null;
   canShareCard: boolean;
   shareDisabledReason: string | null;
   canRematch: boolean;
   rematchDisabledReason: string | null;
+  canAppeal: boolean;
 }
 
 export function resolveResultsActionStates(
   results: RaceResultsPayload,
   isGuest: boolean,
-  shareCardsMerged: boolean = SHARE_CARDS_MERGED_IN_BRANCH
+  shareCardsMerged: boolean = SHARE_CARDS_MERGED_IN_BRANCH,
+  activityCanAppeal: boolean = false
 ): ResultsActionStates {
   const isPending = results.status === "pending";
+  const myRunner = results.runners.find((r) => r.isMe) ?? null;
+  const myVerificationState = (results.me.verificationState ?? myRunner?.verificationState ?? "")
+    .trim()
+    .toLowerCase();
+  const isDisqualified = myVerificationState === "disqualified";
   const hasActivity = Boolean(results.me.activityId);
   const canViewRun = !isPending && hasActivity;
   const viewRunDisabledReason = isPending
@@ -939,26 +1126,113 @@ export function resolveResultsActionStates(
       ? null
       : "Activity record is still syncing or unavailable.";
 
-  const canShareCard = shareCardsMerged && !isPending && results.me.canShare;
+  const canShareCard = shareCardsMerged && !isPending && !isDisqualified && results.me.canShare;
   const shareDisabledReason = !shareCardsMerged
     ? "Share Card is unavailable until Share Cards is merged."
     : isPending
       ? "Share Card unlocks after all runners finish."
-      : results.me.canShare
-        ? null
-        : "Only verified finishers with a linked run can share.";
+      : isDisqualified
+        ? "Share Card is unavailable for disqualified results."
+        : results.me.canShare
+          ? null
+          : "Only verified finishers with a linked run can share.";
 
   const canRematch = !isGuest && Boolean(results.rematchPrefill);
   const rematchDisabledReason = isGuest ? "Sign in to create a rematch room." : null;
+  const canAppeal =
+    isDisqualified && !isGuest && Boolean(results.me.canAppeal ?? activityCanAppeal);
 
   return {
+    isDisqualified,
     canViewRun,
     viewRunDisabledReason,
     canShareCard,
     shareDisabledReason,
     canRematch,
     rematchDisabledReason,
+    canAppeal,
   };
+}
+
+export interface NotificationDeepLinkTarget {
+  pathname: "/(tabs)/race-results" | "/(tabs)/activity-detail" | "/(tabs)/appeal-status";
+  params: Record<string, string>;
+}
+
+export function resolveNotificationDeepLink(rawData: unknown): NotificationDeepLinkTarget | null {
+  if (!rawData || typeof rawData !== "object") return null;
+  const data = rawData as Record<string, unknown>;
+  const kind = typeof data.kind === "string" ? data.kind.trim() : "";
+  const roomId =
+    typeof data.room_id === "string" && data.room_id.trim().length > 0
+      ? data.room_id.trim()
+      : typeof data.roomId === "string" && data.roomId.trim().length > 0
+        ? data.roomId.trim()
+        : null;
+  const activityId =
+    typeof data.activity_id === "string" && data.activity_id.trim().length > 0
+      ? data.activity_id.trim()
+      : typeof data.activityId === "string" && data.activityId.trim().length > 0
+        ? data.activityId.trim()
+        : null;
+  const appealId =
+    typeof data.appeal_id === "string" && data.appeal_id.trim().length > 0
+      ? data.appeal_id.trim()
+      : typeof data.appealId === "string" && data.appealId.trim().length > 0
+        ? data.appealId.trim()
+        : null;
+
+  if (kind === "room.results_updated" && roomId) {
+    return {
+      pathname: "/(tabs)/race-results",
+      params: { room_id: roomId },
+    };
+  }
+
+  if (kind === "activity.rejected") {
+    if (roomId) {
+      return {
+        pathname: "/(tabs)/race-results",
+        params: { room_id: roomId },
+      };
+    }
+    if (activityId) {
+      return {
+        pathname: "/(tabs)/activity-detail",
+        params: { id: activityId },
+      };
+    }
+  }
+
+  if (kind === "appeal.resolved") {
+    if (roomId) {
+      return {
+        pathname: "/(tabs)/race-results",
+        params: { room_id: roomId },
+      };
+    }
+    if (appealId) {
+      return {
+        pathname: "/(tabs)/appeal-status",
+        params: activityId ? { id: appealId, activityId } : { id: appealId },
+      };
+    }
+    if (activityId) {
+      return {
+        pathname: "/(tabs)/activity-detail",
+        params: { id: activityId },
+      };
+    }
+  }
+
+  if (roomId) {
+    return {
+      pathname: "/(tabs)/race-results",
+      params: { room_id: roomId },
+    };
+  }
+
+  return null;
 }
 
 export function buildShareCardNavigationParams(roomId: string): {

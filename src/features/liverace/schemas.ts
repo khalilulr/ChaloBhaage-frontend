@@ -5,11 +5,13 @@ import type {
   LiveRaceEndedFrame,
   LiveRacePathFrame,
   LiveRaceProgressAckFrame,
+  LiveRaceResultsUpdatedFrame,
   LiveRaceStandingsFrame,
   LiveRunnerStanding,
   ParsedLiveRaceWsFrame,
   RacePathsPayload,
   RaceResultsPayload,
+  RunnerVerificationState,
 } from "./types";
 
 const LiveRunnerStandingDtoSchema = z.object({
@@ -17,11 +19,12 @@ const LiveRunnerStandingDtoSchema = z.object({
   display_name: z.string(),
   initial: z.string().optional(),
   color_key: z.string().optional(),
-  rank: z.number(),
+  rank: z.number().nullable(),
   progress_pct: z.number(),
   distance_m: z.number(),
   gap_to_me_m: z.number(),
   status: z.string(),
+  verification_state: z.string().optional(),
   finished_at_ms: z.number().nullable().optional(),
 });
 
@@ -95,6 +98,42 @@ const PathFrameDtoSchema = z.object({
   points: z.array(PathPointDtoSchema),
 });
 
+const ResultsUpdatedAffectedMemberDtoSchema = z.object({
+  member_id: z.string(),
+  previous_rank: z.number().nullable().optional(),
+  new_rank: z.number().nullable().optional(),
+  disqualified: z.boolean().optional(),
+  restored: z.boolean().optional(),
+  verification_state: z.string().optional(),
+});
+
+const ResultsUpdatedRunnerDtoSchema = z.object({
+  runner_id: z.string(),
+  display_name: z.string(),
+  initial: z.string().optional(),
+  color_key: z.string().optional(),
+  rank: z.number().nullable().optional(),
+  progress_pct: z.number().optional(),
+  distance_m: z.number().optional(),
+  gap_to_me_m: z.number().optional(),
+  status: z.string(),
+  verification_state: z.string().optional(),
+  finished_at_ms: z.number().nullable().optional(),
+});
+
+const ResultsUpdatedFrameDtoSchema = z.object({
+  type: z.literal("room.results_updated"),
+  room_id: z.string().optional(),
+  version: z.number().optional(),
+  results_version: z.number(),
+  reason: z.string().optional(),
+  podium_ids: z.array(z.string()).optional(),
+  pending_verification_count: z.number().optional(),
+  runners: z.array(ResultsUpdatedRunnerDtoSchema).optional(),
+  affected_members: z.array(ResultsUpdatedAffectedMemberDtoSchema).optional(),
+  server_now_ms: z.number().optional(),
+});
+
 function mapRunnerDto(dto: z.infer<typeof LiveRunnerStandingDtoSchema>): LiveRunnerStanding {
   const cleanName = dto.display_name.trim() || "Runner";
   const initial = dto.initial?.trim() || cleanName.charAt(0).toUpperCase() || "?";
@@ -103,11 +142,12 @@ function mapRunnerDto(dto: z.infer<typeof LiveRunnerStandingDtoSchema>): LiveRun
     displayName: cleanName,
     initial,
     colorKey: dto.color_key ?? "crimson",
-    rank: Math.max(1, Math.round(dto.rank)),
+    rank: typeof dto.rank === "number" ? Math.max(1, Math.round(dto.rank)) : null,
     progressPct: Math.max(0, Math.min(100, dto.progress_pct)),
     distanceM: Math.max(0, dto.distance_m),
     gapToMeM: Number.isFinite(dto.gap_to_me_m) ? dto.gap_to_me_m : 0,
     status: dto.status,
+    verificationState: dto.verification_state ?? null,
     finishedAtMs: dto.finished_at_ms ?? null,
   };
 }
@@ -226,6 +266,47 @@ export function parseLiveRaceWsFrame(raw: unknown): ParsedLiveRaceWsFrame {
     return frame;
   }
 
+  if (rawType === "room.results_updated") {
+    const parsed = ResultsUpdatedFrameDtoSchema.safeParse(raw);
+    if (!parsed.success) return { type: "unknown", rawType };
+    const dto = parsed.data;
+    const frame: LiveRaceResultsUpdatedFrame = {
+      type: "room.results_updated",
+      roomId: dto.room_id ?? "",
+      version: dto.version ?? 0,
+      resultsVersion: dto.results_version,
+      reason: dto.reason ?? "ranks_adjusted",
+      podiumIds: dto.podium_ids ?? [],
+      pendingVerificationCount: dto.pending_verification_count,
+      runners: dto.runners?.map((r) => {
+        const cleanName = r.display_name.trim() || "Runner";
+        return {
+          runnerId: r.runner_id,
+          displayName: cleanName,
+          initial: r.initial?.trim() || cleanName.charAt(0).toUpperCase() || "?",
+          colorKey: r.color_key ?? "crimson",
+          rank: typeof r.rank === "number" ? Math.max(1, Math.round(r.rank)) : null,
+          progressPct: Math.max(0, Math.min(100, r.progress_pct ?? 100)),
+          distanceM: Math.max(0, r.distance_m ?? 0),
+          gapToMeM: Number.isFinite(r.gap_to_me_m) ? (r.gap_to_me_m as number) : 0,
+          status: r.status,
+          verificationState: r.verification_state ?? null,
+          finishedAtMs: r.finished_at_ms ?? null,
+        };
+      }),
+      affectedMembers: dto.affected_members?.map((m) => ({
+        memberId: m.member_id,
+        previousRank: m.previous_rank ?? null,
+        newRank: m.new_rank ?? null,
+        disqualified: Boolean(m.disqualified),
+        restored: Boolean(m.restored),
+        verificationState: m.verification_state ?? "verified",
+      })),
+      serverNowMs: dto.server_now_ms ?? Date.now(),
+    };
+    return frame;
+  }
+
   return { type: "unknown", rawType };
 }
 
@@ -328,15 +409,33 @@ export function parseAndMapRacePathsDto(raw: unknown): RacePathsPayload {
   };
 }
 
+function deriveFallbackVerificationState(
+  rawState: string | undefined,
+  status: string,
+  rank: number | null
+): RunnerVerificationState {
+  if (rawState && rawState.trim().length > 0) {
+    return rawState.trim().toLowerCase();
+  }
+  const s = status.trim().toLowerCase();
+  if (s === "left") return "left";
+  if (s === "dnf") return "dnf";
+  if (rank === null) return "disqualified";
+  return "verified";
+}
+
 const ResultRunnerDtoSchema = z.object({
-  rank: z.number(),
+  rank: z.number().nullable(),
+  original_rank: z.number().nullable().optional(),
   runner_id: z.string(),
   display_name: z.string(),
   initial: z.string().optional(),
   color_key: z.string().optional(),
   status: z.string(),
+  verification_state: z.string().optional(),
   finish_time_s: z.number().nullable().optional(),
   distance_m: z.number(),
+  tied: z.boolean().optional(),
   is_me: z.boolean(),
 });
 
@@ -354,12 +453,17 @@ const RaceResultsDtoSchema = z.object({
   ranked_by: z.string().optional(),
   still_running: z.number().optional(),
   running_count: z.number().optional(),
+  results_version: z.number().optional(),
+  pending_verification_count: z.number().optional(),
   finished_at: z.string().nullable().optional(),
   runners: z.array(ResultRunnerDtoSchema),
   me: z.object({
     rank: z.number().nullable().optional(),
+    original_rank: z.number().nullable().optional(),
+    verification_state: z.string().nullable().optional(),
     activity_id: z.string().nullable().optional(),
     can_share: z.boolean().optional(),
+    can_appeal: z.boolean().optional(),
   }),
   podium_ids: z.array(z.string()).optional(),
   rematch_prefill: z
@@ -373,6 +477,39 @@ const RaceResultsDtoSchema = z.object({
 
 export function parseAndMapRaceResultsDto(raw: unknown): RaceResultsPayload {
   const dto = RaceResultsDtoSchema.parse(raw);
+  const runners = dto.runners.map((r) => {
+    const cleanName = r.display_name.trim() || "Runner";
+    const mappedRank = typeof r.rank === "number" ? Math.max(1, Math.round(r.rank)) : null;
+    const verificationState = deriveFallbackVerificationState(
+      r.verification_state,
+      r.status,
+      mappedRank
+    );
+    return {
+      rank: verificationState === "disqualified" ? null : mappedRank,
+      originalRank:
+        typeof r.original_rank === "number" ? Math.max(1, Math.round(r.original_rank)) : mappedRank,
+      runnerId: r.runner_id,
+      displayName: cleanName,
+      initial: r.initial?.trim() || cleanName.charAt(0).toUpperCase() || "?",
+      colorKey: r.color_key ?? "crimson",
+      status: r.status,
+      verificationState,
+      finishTimeS: r.finish_time_s ?? null,
+      distanceM: Math.max(0, r.distance_m),
+      tied: Boolean(r.tied),
+      isMe: Boolean(r.is_me),
+    };
+  });
+
+  const meRunner = runners.find((r) => r.isMe) ?? null;
+  const pendingVerificationCount =
+    typeof dto.pending_verification_count === "number"
+      ? Math.max(0, Math.round(dto.pending_verification_count))
+      : runners.filter(
+          (r) => r.verificationState === "pending" || r.verificationState === "under_review"
+        ).length;
+
   return {
     roomId: dto.room_id,
     title: dto.title,
@@ -382,29 +519,21 @@ export function parseAndMapRaceResultsDto(raw: unknown): RaceResultsPayload {
     code: dto.code,
     mode: dto.mode ?? dto.race_type,
     targetValue: dto.target_value ?? 0,
-    slots: dto.slots ?? Math.max(2, dto.runners.length),
+    slots: dto.slots ?? Math.max(2, runners.length),
     status: dto.status,
     rankedBy: dto.ranked_by ?? (dto.race_type === "timed" ? "distance" : "time"),
     stillRunning: dto.still_running ?? dto.running_count ?? 0,
+    resultsVersion: typeof dto.results_version === "number" ? dto.results_version : 1,
+    pendingVerificationCount,
     finishedAt: dto.finished_at ?? null,
-    runners: dto.runners.map((r) => {
-      const cleanName = r.display_name.trim() || "Runner";
-      return {
-        rank: Math.max(1, Math.round(r.rank)),
-        runnerId: r.runner_id,
-        displayName: cleanName,
-        initial: r.initial?.trim() || cleanName.charAt(0).toUpperCase() || "?",
-        colorKey: r.color_key ?? "crimson",
-        status: r.status,
-        finishTimeS: r.finish_time_s ?? null,
-        distanceM: Math.max(0, r.distance_m),
-        isMe: Boolean(r.is_me),
-      };
-    }),
+    runners,
     me: {
       rank: dto.me.rank ?? null,
+      originalRank: dto.me.original_rank ?? meRunner?.originalRank ?? null,
+      verificationState: dto.me.verification_state ?? meRunner?.verificationState ?? null,
       activityId: dto.me.activity_id ?? null,
       canShare: Boolean(dto.me.can_share),
+      canAppeal: dto.me.can_appeal,
     },
     podiumIds: dto.podium_ids ?? [],
     rematchPrefill: dto.rematch_prefill
@@ -416,7 +545,7 @@ export function parseAndMapRaceResultsDto(raw: unknown): RaceResultsPayload {
       : {
           raceType: dto.race_type,
           target: dto.target,
-          slots: dto.slots ?? Math.max(2, dto.runners.length),
+          slots: dto.slots ?? Math.max(2, runners.length),
         },
   };
 }

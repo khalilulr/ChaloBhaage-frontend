@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useProfile } from "@/features/profile/useProfile";
 import { LIVE_RACE_MOCK_DATASETS } from "@/mocks/liveRace";
 import { RACE_MOCK_DATASETS } from "@/mocks/race";
+import { activitiesService } from "@/services/activities";
 import { createMockLiveRaceService, liveRaceService } from "@/services/liveRace";
 import {
   createMockRaceService,
@@ -18,6 +19,7 @@ import type {
   LeaveLiveRacePayload,
   LiveRaceDatasetMode,
   LiveRaceMachineState,
+  LiveRaceResultsUpdatedFrame,
   MappedLiveRaceError,
   ProPathsGateState,
   RacePathsPayload,
@@ -32,6 +34,7 @@ import {
   mapLiveRaceApiError,
   resolveLeaveDestination,
   resolveProMapGateState,
+  shouldProcessResultsUpdatedEvent,
 } from "./liveRaceLogic";
 import { parseAndMapRaceResultsDto, parseLiveRaceWsFrame } from "./schemas";
 import type { MappedRaceError, RoomStatePayload, WsConnectionStatus } from "../race/types";
@@ -50,7 +53,9 @@ export function resolveLiveRaceDatasetMode(raw?: string): LiveRaceDatasetMode {
     raw === "pendingResults" ||
     raw === "finishedLeft" ||
     raw === "tied" ||
-    raw === "podium2"
+    raw === "podium2" ||
+    raw === "verificationPending" ||
+    raw === "disqualifiedMe"
   ) {
     return raw;
   }
@@ -69,6 +74,8 @@ function useActiveLiveRaceService(datasetMode: LiveRaceDatasetMode) {
       finishedLeft: createMockLiveRaceService(LIVE_RACE_MOCK_DATASETS.finishedLeft),
       tied: createMockLiveRaceService(LIVE_RACE_MOCK_DATASETS.tied),
       podium2: createMockLiveRaceService(LIVE_RACE_MOCK_DATASETS.podium2),
+      verificationPending: createMockLiveRaceService(LIVE_RACE_MOCK_DATASETS.verificationPending),
+      disqualifiedMe: createMockLiveRaceService(LIVE_RACE_MOCK_DATASETS.disqualifiedMe),
     }),
     []
   );
@@ -105,10 +112,17 @@ export function useAuthoritativeProStatus(datasetMode: LiveRaceDatasetMode = "li
   return storeIsPro;
 }
 
+export interface UseLiveRaceStreamOptions {
+  knownResultsVersion?: number;
+  onResultsUpdated?: (frame: LiveRaceResultsUpdatedFrame) => void;
+}
+
 export function useLiveRaceStream(
   roomId: string | null,
-  datasetMode: LiveRaceDatasetMode = "live"
+  datasetMode: LiveRaceDatasetMode = "live",
+  options?: UseLiveRaceStreamOptions
 ) {
+  const queryClient = useQueryClient();
   const roomSvc = useActiveRoomSnapshotService(datasetMode);
   const isOffline = useAppStore((s) => s.isOffline);
   const setActiveRaceSession = useAppStore((s) => s.setActiveRaceSession);
@@ -123,6 +137,20 @@ export function useLiveRaceStream(
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const heartbeatTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
+  const knownResultsVersionRef = useRef(options?.knownResultsVersion ?? 0);
+  const lastNotifiedResultsVersionRef = useRef(0);
+  const onResultsUpdatedRef = useRef(options?.onResultsUpdated);
+
+  useEffect(() => {
+    knownResultsVersionRef.current = Math.max(
+      knownResultsVersionRef.current,
+      options?.knownResultsVersion ?? 0
+    );
+  }, [options?.knownResultsVersion]);
+
+  useEffect(() => {
+    onResultsUpdatedRef.current = options?.onResultsUpdated;
+  }, [options?.onResultsUpdated]);
 
   const seedMockState = useCallback(() => {
     if (datasetMode === "live") return;
@@ -262,6 +290,25 @@ export function useLiveRaceStream(
         try {
           const parsedJson = JSON.parse(String(event.data));
           const frame = parseLiveRaceWsFrame(parsedJson);
+          if (frame.type === "room.results_updated") {
+            if (
+              !shouldProcessResultsUpdatedEvent(
+                knownResultsVersionRef.current,
+                frame.resultsVersion
+              )
+            ) {
+              return;
+            }
+            knownResultsVersionRef.current = Math.max(
+              knownResultsVersionRef.current,
+              frame.resultsVersion
+            );
+            if (frame.resultsVersion > lastNotifiedResultsVersionRef.current) {
+              lastNotifiedResultsVersionRef.current = frame.resultsVersion;
+              onResultsUpdatedRef.current?.(frame);
+            }
+            void queryClient.invalidateQueries({ queryKey: ["rooms", "results"] });
+          }
           setMachine((prev) => applyLiveRaceFrameToState(prev, frame, Date.now()));
         } catch {
           // Ignore malformed frame safely.
@@ -293,7 +340,7 @@ export function useLiveRaceStream(
         wsRef.current = null;
       }
     };
-  }, [datasetMode, isOffline, loadSnapshot, roomId]);
+  }, [datasetMode, isOffline, loadSnapshot, queryClient, roomId]);
 
   const sendRawWsMessage = useCallback((serializedJson: string): boolean => {
     const sock = wsRef.current;
@@ -676,5 +723,23 @@ export function useRaceResults(roomId: string | null, datasetMode: LiveRaceDatas
     isError: enabled && query.isError && !data,
     error: mappedError,
     refetch: query.refetch,
+  };
+}
+
+export function useDisqualifiedActivityAppealLookup(params: {
+  activityId: string | null;
+  enabled: boolean;
+}) {
+  const query = useQuery({
+    queryKey: ["activities", "raceAppealCheck", params.activityId],
+    enabled: params.enabled && Boolean(params.activityId),
+    retry: false,
+    queryFn: () => activitiesService.getEnrichedActivityDetail(params.activityId as string),
+  });
+
+  return {
+    canAppeal: Boolean(query.data?.canAppeal),
+    appealId: query.data?.appeal?.id ?? null,
+    isLoading: query.isLoading,
   };
 }
