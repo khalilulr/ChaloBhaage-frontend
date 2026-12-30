@@ -24,9 +24,8 @@ export function CountdownOverlay({
   liveModeLabel,
   onZeroReached,
 }: CountdownOverlayProps) {
-  const [display, setDisplay] = useState(() =>
-    computeCountdownDisplay(startAtMs, clockOffsetMs, Date.now(), maxSeconds)
-  );
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const display = computeCountdownDisplay(startAtMs, clockOffsetMs, nowMs, maxSeconds);
 
   useEffect(() => {
     if (!visible || startAtMs === null) return;
@@ -35,8 +34,9 @@ export function CountdownOverlay({
     let notifiedGo = false;
 
     const tick = () => {
-      const next = computeCountdownDisplay(startAtMs, clockOffsetMs, Date.now(), maxSeconds);
-      setDisplay((prev) => (prev.label === next.label && prev.isGo === next.isGo ? prev : next));
+      const currentMs = Date.now();
+      setNowMs(currentMs);
+      const next = computeCountdownDisplay(startAtMs, clockOffsetMs, currentMs, maxSeconds);
       if (next.isGo) {
         if (!notifiedGo) {
           notifiedGo = true;
@@ -110,8 +110,8 @@ export function CountdownOverlay({
 
         <View
           style={{
-            width: 196,
-            height: 196,
+            width: 210,
+            height: 210,
             borderRadius: RADII.full,
             backgroundColor: COLORS.surface,
             borderWidth: 4,
@@ -121,9 +121,14 @@ export function CountdownOverlay({
           }}
         >
           <TelemetryText
+            variant="displayHero"
+            tabular
             style={{
               fontFamily: "BarlowCondensed_800ExtraBold",
-              fontSize: display.isGo ? 64 : 92,
+              fontSize: display.isGo ? 64 : 96,
+              lineHeight: display.isGo ? 76 : 112,
+              includeFontPadding: false,
+              textAlign: "center",
               color: display.isGo ? COLORS.success : COLORS.primary,
               letterSpacing: 1,
             }}

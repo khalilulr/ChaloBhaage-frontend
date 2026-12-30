@@ -69,6 +69,16 @@ export function LobbyScreen() {
   const allowExitRef = useRef(false);
   const didNavigateLiveRef = useRef(false);
 
+  const countdownFallbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (countdownFallbackTimerRef.current) {
+        clearTimeout(countdownFallbackTimerRef.current);
+      }
+    };
+  }, []);
+
   const room = lobby.room;
   const isCountdownActive =
     room?.status === "countdown" || lobby.machine.countdownTargetServerMs !== null;
@@ -521,21 +531,30 @@ export function LobbyScreen() {
         onCancel={navigateBackToHub}
       />
 
-      <CountdownOverlay
-        visible={isCountdownActive && !isLiveStarted}
-        startAtMs={lobby.machine.countdownTargetServerMs}
-        clockOffsetMs={lobby.machine.clockOffsetMs}
-        maxSeconds={lobby.machine.countdownSeconds}
-        raceTitle={room?.title ?? "Race"}
-        liveModeLabel={room?.livePositionsMode === "live" ? "Live Positions" : "Results Only"}
-        onZeroReached={
-          datasetMode !== "live"
-            ? () => {
-                setMockCountdownDone(true);
+      {isCountdownActive && !isLiveStarted ? (
+        <CountdownOverlay
+          visible
+          startAtMs={lobby.machine.countdownTargetServerMs}
+          clockOffsetMs={lobby.machine.clockOffsetMs}
+          maxSeconds={lobby.machine.countdownSeconds}
+          raceTitle={room?.title ?? "Race"}
+          liveModeLabel={room?.livePositionsMode === "live" ? "Live Positions" : "Results Only"}
+          onZeroReached={() => {
+            if (datasetMode !== "live") {
+              setMockCountdownDone(true);
+              return;
+            }
+            if (countdownFallbackTimerRef.current) {
+              clearTimeout(countdownFallbackTimerRef.current);
+            }
+            countdownFallbackTimerRef.current = setTimeout(() => {
+              if (!didNavigateLiveRef.current) {
+                void lobby.refetch();
               }
-            : undefined
-        }
-      />
+            }, 600);
+          }}
+        />
+      ) : null}
     </View>
   );
 }

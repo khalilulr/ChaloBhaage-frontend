@@ -11,6 +11,7 @@ import {
   migrateStoreState,
   type ActiveRaceSession,
   type GuestDataSlice,
+  type PendingRaceFinishAttempt,
   type UpgradeNudgeSlice,
 } from "./storeMigration";
 import type {
@@ -137,6 +138,8 @@ export interface AppState {
   cachedShareCards: unknown | null;
   cachedShareConfig: unknown | null;
   activeRaceSession: ActiveRaceSession | null;
+  pendingRaceFinish: PendingRaceFinishAttempt | null;
+  cachedRaceResults: Record<string, unknown>;
 
   // Gate & navigation redirect state
   authGate: AuthGateState;
@@ -202,6 +205,8 @@ export interface AppState {
   setCachedShareCards: (cards: unknown | null) => void;
   setCachedShareConfig: (config: unknown | null) => void;
   setActiveRaceSession: (session: ActiveRaceSession | null) => void;
+  setPendingRaceFinish: (attempt: PendingRaceFinishAttempt | null) => void;
+  setCachedRaceResult: (roomId: string, results: unknown) => void;
   triggerProfileScrollToTop: () => void;
   setStreakTimezoneNotice: (notice: string | null) => void;
   setPro: (isPro: boolean) => void;
@@ -265,6 +270,8 @@ export const useAppStore = create<AppState>()(
       cachedShareCards: null,
       cachedShareConfig: null,
       activeRaceSession: null,
+      pendingRaceFinish: null,
+      cachedRaceResults: {},
 
       authGate: { visible: false, featureLabel: "" },
       pendingRedirect: null,
@@ -527,6 +534,8 @@ export const useAppStore = create<AppState>()(
           cachedShareCards: null,
           cachedShareConfig: null,
           activeRaceSession: null,
+          pendingRaceFinish: null,
+          cachedRaceResults: {},
           profileScrollToTopTick: 0,
           streakTimezoneNotice: null,
           appleLinked: false,
@@ -554,6 +563,16 @@ export const useAppStore = create<AppState>()(
       setCachedShareCards: (cachedShareCards) => set({ cachedShareCards }),
       setCachedShareConfig: (cachedShareConfig) => set({ cachedShareConfig }),
       setActiveRaceSession: (activeRaceSession) => set({ activeRaceSession }),
+      setPendingRaceFinish: (pendingRaceFinish) => set({ pendingRaceFinish }),
+      setCachedRaceResult: (roomId, results) =>
+        set((state) => {
+          const next = { ...state.cachedRaceResults, [roomId]: results };
+          const keys = Object.keys(next);
+          if (keys.length > 10) {
+            delete next[keys[0]];
+          }
+          return { cachedRaceResults: next };
+        }),
       triggerProfileScrollToTop: () =>
         set((state) => ({ profileScrollToTopTick: state.profileScrollToTopTick + 1 })),
       setStreakTimezoneNotice: (streakTimezoneNotice) => set({ streakTimezoneNotice }),
@@ -631,6 +650,8 @@ export const useAppStore = create<AppState>()(
         cachedShareCards: state.cachedShareCards,
         cachedShareConfig: state.cachedShareConfig,
         activeRaceSession: state.activeRaceSession,
+        pendingRaceFinish: state.pendingRaceFinish,
+        cachedRaceResults: state.cachedRaceResults,
         pendingRedirect: state.pendingRedirect,
       }),
       onRehydrateStorage: () => (state) => {

@@ -132,6 +132,8 @@ export function InviteCard({
           style={{
             fontFamily: "BarlowCondensed_800ExtraBold",
             fontSize: 36,
+            lineHeight: 44,
+            includeFontPadding: false,
             letterSpacing: 4,
             color: COLORS.primary,
           }}

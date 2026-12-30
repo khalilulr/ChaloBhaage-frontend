@@ -129,8 +129,15 @@ export interface RouteParamMap {
   };
   [ROUTES.liveMultiplayerRace]: {
     roomId?: string;
+    room_id?: string;
     code?: string;
     liveMode?: "live" | "results_only";
+    dataset?: string;
+  };
+  [ROUTES.raceResultsPodium]: {
+    room_id?: string;
+    roomId?: string;
+    dataset?: string;
   };
   [ROUTES.myShareCards]: {
     from?: string;
