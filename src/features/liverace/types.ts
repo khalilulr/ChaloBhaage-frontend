@@ -8,20 +8,26 @@ export type LiveRaceDatasetMode =
   | "pendingResults"
   | "finishedLeft"
   | "tied"
-  | "podium2";
+  | "podium2"
+  | "verificationPending"
+  | "disqualifiedMe";
 
 export type LiveRunnerStatus = "active" | "disconnected" | "left" | "finished" | string;
+
+export type RunnerVerificationState =
+  "verified" | "pending" | "under_review" | "disqualified" | "left" | "dnf" | string;
 
 export interface LiveRunnerStanding {
   runnerId: string;
   displayName: string;
   initial: string;
   colorKey: string;
-  rank: number;
+  rank: number | null;
   progressPct: number;
   distanceM: number;
   gapToMeM: number;
   status: LiveRunnerStatus;
+  verificationState?: RunnerVerificationState | null;
   finishedAtMs: number | null;
 }
 
@@ -94,6 +100,28 @@ export interface LiveRacePathFrame {
   points: LiveRacePathPoint[];
 }
 
+export interface LiveRaceResultsUpdatedAffectedMember {
+  memberId: string;
+  previousRank: number | null;
+  newRank: number | null;
+  disqualified: boolean;
+  restored: boolean;
+  verificationState: RunnerVerificationState;
+}
+
+export interface LiveRaceResultsUpdatedFrame {
+  type: "room.results_updated";
+  roomId: string;
+  version: number;
+  resultsVersion: number;
+  reason: "runner_disqualified" | "runner_restored" | "ranks_adjusted" | string;
+  podiumIds: string[];
+  pendingVerificationCount?: number;
+  runners?: LiveRunnerStanding[];
+  affectedMembers?: LiveRaceResultsUpdatedAffectedMember[];
+  serverNowMs: number;
+}
+
 export type ParsedLiveRaceWsFrame =
   | LiveRaceStandingsFrame
   | LiveRaceProgressAckFrame
@@ -101,12 +129,16 @@ export type ParsedLiveRaceWsFrame =
   | LiveRaceProgressRejectedFrame
   | LiveRaceMemberStateFrame
   | LiveRacePathFrame
+  | LiveRaceResultsUpdatedFrame
   | { type: "pong"; serverNowMs?: number }
   | { type: "unknown"; rawType: string };
 
 export interface LiveRaceMachineState {
   roomId: string | null;
   lastAppliedVersion: number;
+  lastResultsVersion: number;
+  lastResultsUpdateReason: string | null;
+  lastResultsPodiumIds: string[] | null;
   clockOffsetMs: number;
   raceMeta: LiveRaceMeta | null;
   meRunnerId: string | null;
@@ -228,21 +260,27 @@ export interface RacePathsPayload {
 export type RaceResultRunnerStatus = "finished" | "left" | "dnf" | string;
 
 export interface RaceResultRunner {
-  rank: number;
+  rank: number | null;
+  originalRank?: number | null;
   runnerId: string;
   displayName: string;
   initial: string;
   colorKey: string;
   status: RaceResultRunnerStatus;
+  verificationState?: RunnerVerificationState;
   finishTimeS: number | null;
   distanceM: number;
+  tied?: boolean;
   isMe: boolean;
 }
 
 export interface RaceResultsMe {
   rank: number | null;
+  originalRank?: number | null;
+  verificationState?: RunnerVerificationState | null;
   activityId: string | null;
   canShare: boolean;
+  canAppeal?: boolean;
 }
 
 export interface RaceRematchPrefill {
@@ -264,6 +302,8 @@ export interface RaceResultsPayload {
   status: "pending" | "ready" | string;
   rankedBy: "time" | "distance" | string;
   stillRunning: number;
+  resultsVersion?: number;
+  pendingVerificationCount?: number;
   finishedAt: string | null;
   runners: RaceResultRunner[];
   me: RaceResultsMe;
@@ -296,12 +336,15 @@ export interface TrackLayoutResult {
   items: TrackLayoutItem[];
   showRankNumbers: boolean;
   leaderPct: number;
+  axisTicks: string[];
 }
 
 export interface LiveGapChip {
   kind: "leader" | "ahead" | "behind";
   runnerId: string | null;
   text: string;
+  runnerName?: string;
+  gapLabel?: string;
 }
 
 export interface MappedLiveRaceError {

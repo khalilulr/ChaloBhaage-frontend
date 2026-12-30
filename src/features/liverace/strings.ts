@@ -55,6 +55,20 @@ export const LIVE_RACE_STRINGS = {
   notMemberTitle: "Access denied",
   notMemberBody: "You are not a member of this race room.",
   resultsOfflineBanner: "Offline — showing cached race results",
+  resultsUpdatedBanner: "Results updated after verification",
+  pendingVerificationChip: "Pending verification",
+  pendingVerificationExplain:
+    "Verification is in progress. Results update automatically once complete.",
+  underReviewExplain: "A run is under review. Results update automatically if standings change.",
+  pendingAndReviewExplain: "Verification and review are in progress. Results update automatically.",
+  myPendingRowExplain: "Results update automatically once verification finishes.",
+  myUnderReviewRowExplain: "Your run is under review. Results update automatically.",
+  underReviewChip: "Under review",
+  disqualifiedNoticeTitle: "Result disqualified",
+  disqualifiedNoticeBody:
+    "Your result is marked as disqualified and is excluded from official standings.",
+  appealDisqualificationCta: "Appeal result",
+  viewAppealStatusCta: "View appeal status",
   resultsErrorTitle: "Could not load race results",
   backToHubCta: "Back to Race Hub",
 } as const;

@@ -4,11 +4,18 @@ import type { BottomSheetModal } from "@gorhom/bottom-sheet";
 import { MaterialIcons } from "@expo/vector-icons";
 import { AppBottomSheet, TelemetryText } from "@/components";
 import { COLORS, FONT_FAMILIES, RADII, SPACING } from "@/theme/tokens";
-import { getLiveRunnerHexColor, getRunnerStatusMeta } from "./liveRaceLogic";
-import type { TrackClusterItem } from "./types";
+import {
+  formatRunnerRankLabel,
+  formatRunnerTrackDistance,
+  getLiveRunnerHexColor,
+  getRunnerStatusMeta,
+  getRunnerVerificationPresentation,
+} from "./liveRaceLogic";
+import type { LiveRaceMeta, TrackClusterItem } from "./types";
 
 export interface ClusterSheetProps {
   cluster: TrackClusterItem | null;
+  raceMeta?: LiveRaceMeta | null;
   onClose: () => void;
 }
 
@@ -18,7 +25,7 @@ function formatClusterGap(gapM: number): string {
   return `${Math.round(Math.abs(gapM))} m behind`;
 }
 
-export function ClusterSheet({ cluster, onClose }: ClusterSheetProps) {
+export function ClusterSheet({ cluster, raceMeta, onClose }: ClusterSheetProps) {
   const sheetRef = useRef<BottomSheetModal>(null);
   const wasPresentedRef = useRef(false);
 
@@ -44,6 +51,11 @@ export function ClusterSheet({ cluster, onClose }: ClusterSheetProps) {
       <ScrollView style={{ maxHeight: 320 }} contentContainerStyle={{ gap: SPACING.xs }}>
         {(cluster?.runners ?? []).map((runner) => {
           const statusMeta = getRunnerStatusMeta(runner.status);
+          const hasVerif = Boolean(runner.verificationState && runner.verificationState.trim());
+          const verifMeta = hasVerif
+            ? getRunnerVerificationPresentation(runner.verificationState, runner.status)
+            : null;
+          const rankLabel = formatRunnerRankLabel(runner.rank, runner.verificationState);
           const colorHex = getLiveRunnerHexColor(runner.colorKey);
           return (
             <View
@@ -91,7 +103,7 @@ export function ClusterSheet({ cluster, onClose }: ClusterSheetProps) {
                     numberOfLines={1}
                     style={{ fontFamily: FONT_FAMILIES.headlineSemiBold, fontSize: 14 }}
                   >
-                    #{runner.rank} {runner.displayName}
+                    {rankLabel} {runner.displayName}
                   </TelemetryText>
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
                     <TelemetryText
@@ -101,7 +113,22 @@ export function ClusterSheet({ cluster, onClose }: ClusterSheetProps) {
                     >
                       {formatClusterGap(runner.gapToMeM)}
                     </TelemetryText>
-                    {statusMeta.kind !== "active" ? (
+                    {verifMeta ? (
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 2 }}>
+                        <MaterialIcons
+                          name={verifMeta.iconName}
+                          size={13}
+                          color={verifMeta.accentHex}
+                        />
+                        <TelemetryText
+                          variant="bodySm"
+                          color={verifMeta.accentHex}
+                          style={{ fontSize: 13 }}
+                        >
+                          {verifMeta.shortLabel}
+                        </TelemetryText>
+                      </View>
+                    ) : statusMeta.kind !== "active" ? (
                       <View style={{ flexDirection: "row", alignItems: "center", gap: 2 }}>
                         <MaterialIcons
                           name={statusMeta.iconName}
@@ -125,9 +152,9 @@ export function ClusterSheet({ cluster, onClose }: ClusterSheetProps) {
                 variant="headlineMd"
                 color={COLORS.electricCyan}
                 tabular
-                style={{ fontFamily: FONT_FAMILIES.displayBold, fontSize: 20 }}
+                style={{ fontFamily: FONT_FAMILIES.displayBold, fontSize: 18, flexShrink: 0 }}
               >
-                {Math.round(runner.progressPct)}%
+                {formatRunnerTrackDistance(runner.distanceM, raceMeta)}
               </TelemetryText>
             </View>
           );

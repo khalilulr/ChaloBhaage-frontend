@@ -6,7 +6,7 @@ import {
   getGuestCoinsEarnedToday,
   GUEST_REWARD_RULES,
 } from "../rewards.ts";
-import { evaluateGpsStep, formatPaceLabel } from "../geoMath.ts";
+import { evaluateGpsStep, formatPaceLabel, sumTrackDistanceMeters } from "../geoMath.ts";
 import { APP_STORE_VERSION, migrateStoreState } from "../../stores/storeMigration.ts";
 
 function makeRun(overrides = {}) {
@@ -112,6 +112,97 @@ test("evaluateGpsStep filters coarse accuracy & impossible jump spikes", () => {
   assert.equal(evaluateGpsStep(validNext, spike).accepted, false);
   assert.equal(evaluateGpsStep(validNext, noisy).accepted, false);
   assert.equal(formatPaceLabel(2.0, 600), "05:00");
+});
+
+test("Shared GPS noise filter keeps standing still near 0m while preserving slow walking and matching track distance", () => {
+  const filterCfg = {
+    goodMaxAccuracyM: 15,
+    weakMaxAccuracyM: 50,
+    maxSpeedKmh: 9, // Walk speed limit
+    stationarySpeedThresholdMps: 0.5,
+  };
+
+  // Stationary runner with 6..9 m random GPS drift every 2s around a single spot + speed ~0.1 m/s
+  const stationaryOrigin = {
+    latitude: 12.9716,
+    longitude: 77.5946,
+    timestampMs: 1000,
+    accuracyM: 18,
+    speedMps: 0.05,
+  };
+  let acceptedPts = [stationaryOrigin];
+  let liveDistKm = 0;
+
+  const jitterOffsetsLat = [0.00005, -0.00004, 0.00006, -0.00005, 0.00004, -0.00006];
+  for (let i = 0; i < jitterOffsetsLat.length; i += 1) {
+    const candidate = {
+      latitude: stationaryOrigin.latitude + jitterOffsetsLat[i],
+      longitude: stationaryOrigin.longitude + 0.00003 * (i % 2 === 0 ? 1 : -1),
+      timestampMs: 3000 + i * 2000,
+      accuracyM: 18,
+      speedMps: 0.1,
+    };
+    const res = evaluateGpsStep(acceptedPts[acceptedPts.length - 1], candidate, filterCfg);
+    if (res.accepted) {
+      acceptedPts = [...acceptedPts, candidate];
+      liveDistKm += res.deltaKm;
+    }
+  }
+  assert.equal(acceptedPts.length, 1, "Standing still jitter must not accumulate false distance");
+  assert.equal(Math.round(liveDistKm * 1000), 0);
+
+  // Duplicate timestamp from dual foreground/background listener must be dropped
+  const dup = evaluateGpsStep(
+    stationaryOrigin,
+    { ...stationaryOrigin, latitude: stationaryOrigin.latitude + 0.0002 },
+    filterCfg
+  );
+  assert.equal(dup.accepted, false);
+
+  // Impossible speed spike for walk (25 m in 2s = 45 km/h > 9 km/h) must be rejected
+  const fastJump = evaluateGpsStep(
+    stationaryOrigin,
+    {
+      latitude: stationaryOrigin.latitude + 0.00023,
+      longitude: stationaryOrigin.longitude,
+      timestampMs: 3000,
+      accuracyM: 8,
+      speedMps: 12.5,
+    },
+    filterCfg
+  );
+  assert.equal(fastJump.accepted, false);
+
+  // Slow walking (~0.9 m/s northward over 30s -> ~27 m): intermediate small deltas hold at prev anchor
+  // until step threshold clears, so total chord distance is preserved cleanly!
+  let walkPts = [
+    {
+      latitude: 12.9716,
+      longitude: 77.5946,
+      timestampMs: 1000,
+      accuracyM: 12,
+      speedMps: 0.9,
+    },
+  ];
+  let walkDistKm = 0;
+  for (let sec = 2; sec <= 30; sec += 2) {
+    const candidate = {
+      latitude: 12.9716 + (sec * 0.9) / 111132,
+      longitude: 77.5946,
+      timestampMs: 1000 + sec * 1000,
+      accuracyM: 12,
+      speedMps: 0.9,
+    };
+    const res = evaluateGpsStep(walkPts[walkPts.length - 1], candidate, filterCfg);
+    if (res.accepted) {
+      walkPts = [...walkPts, candidate];
+      walkDistKm += res.deltaKm;
+    }
+  }
+  const walkDistM = Math.round(walkDistKm * 1000);
+  const trackSumM = Math.round(sumTrackDistanceMeters(walkPts));
+  assert.ok(walkDistM >= 22 && walkDistM <= 28, `Expected ~25-27 m slow walk, got ${walkDistM}`);
+  assert.equal(walkDistM, trackSumM, "Live distance and uploaded track sum must agree");
 });
 
 test("mergeRunsWithDedupe deduplicates by run ID and is idempotent across retries", () => {

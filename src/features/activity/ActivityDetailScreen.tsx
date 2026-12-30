@@ -96,6 +96,7 @@ export function ActivityDetailScreen() {
     from?: string;
     status?: string;
     polyline?: string;
+    action?: string;
   }>();
 
   const { isGuest, guard } = useRequireAuth();
@@ -142,6 +143,22 @@ export function ActivityDetailScreen() {
 
   const appealSheetRef = useRef<BottomSheetModal>(null);
   const deleteSheetRef = useRef<BottomSheetModal>(null);
+  const autoOpenedAppealRef = useRef(false);
+
+  useEffect(() => {
+    if (
+      params.action === "appeal" &&
+      !autoOpenedAppealRef.current &&
+      detail?.canAppeal &&
+      !detail.appeal &&
+      !submittedAppealId
+    ) {
+      autoOpenedAppealRef.current = true;
+      const t = setTimeout(() => setAppealSheetVisible(true), 0);
+      return () => clearTimeout(t);
+    }
+    return undefined;
+  }, [detail?.appeal, detail?.canAppeal, params.action, submittedAppealId]);
 
   useEffect(() => {
     if (appealSheetVisible) appealSheetRef.current?.present();
@@ -231,9 +248,9 @@ export function ActivityDetailScreen() {
   const isRejected = detail.status === "rejected";
   const isUnderReview = detail.status === "needs_review";
   const showAppealSubmittedBanner =
-    isUnderReview && (Boolean(detail.appeal) || Boolean(submittedAppealId));
+    (isUnderReview || isRejected) && (Boolean(detail.appeal) || Boolean(submittedAppealId));
   const showUnderReviewActionBanner =
-    isUnderReview && !detail.appeal && !submittedAppealId && detail.canAppeal;
+    (isUnderReview || isRejected) && !detail.appeal && !submittedAppealId && detail.canAppeal;
 
   const handleSaveMetadata = () => {
     setSaveMessage(null);

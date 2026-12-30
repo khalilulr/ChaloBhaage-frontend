@@ -367,4 +367,87 @@ test("UI components contain zero direct @/mocks imports and deep link + create l
     "utf8"
   );
   assert.match(profileScreen, /Could not load your profile[\s\S]*UtilityRows/);
+
+  assert.match(createScreen, /c\.status\s*===\s*"active"/);
+  const useShareSrc = fs.readFileSync(path.join(shareDir, "useShare.ts"), "utf8");
+  assert.match(useShareSrc, /refetchOnMount:\s*"always"/);
+  const useLiveRaceSrc = fs.readFileSync(
+    path.join(root, "src/features/liverace/useLiveRace.ts"),
+    "utf8"
+  );
+  assert.match(useLiveRaceSrc, /invalidateQueries\(\{\s*queryKey:\s*\["share-cards"\]\s*\}\)/);
+});
+
+test("Appeal-restored race allows creating a new share card after previous card is disabled (410)", () => {
+  const disabledRaceCard = parseAndMapShareCardItemDto({
+    id: "sh_old_dq_card",
+    share_id: "sh_old_dq_card",
+    type: "race",
+    title: "Sunday 5K Race",
+    date: "2026-12-11",
+    distance_label: "5.00 KM",
+    created_at: "2026-12-11T08:00:00.000Z",
+    url: "https://chalobhaage.app/s/old410code",
+    image_url: null,
+    theme_id: "chalk",
+    options: { route: true, pace: true, coins: false, podium: true },
+    status: "disabled",
+    route_preview: {
+      points: [
+        [0, 1],
+        [1, 0],
+      ],
+    },
+    thumbnail: {
+      background: "#F1EDE4",
+      route_stroke: "#000000",
+    },
+  });
+
+  const disabledBadge = getShareCardStatusPresentation(disabledRaceCard.status);
+  assert.equal(disabledBadge.label, "Disabled");
+  assert.ok(disabledBadge.iconName.length > 0);
+
+  // Active-only filter in CreateShareCardScreen excludes old disabled card
+  const activeOnly = filterVisibleShareCards([disabledRaceCard], {
+    includeExpiredOrDisabled: false,
+  });
+  assert.equal(activeOnly.length, 0);
+
+  // Restored race eligibility returns eligible: true with existing_card_id: null
+  const restoredEligibility = parseAndMapShareEligibilityDto({
+    eligible: true,
+    reason: null,
+    type: "race",
+    preview: {
+      title: "Sunday 5K Race",
+      date: "2026-12-11",
+      distance_label: "5.00 KM",
+      pace_label: "4:00 /KM",
+      coins_label: "+120 coins",
+      podium_label: "#1 of 3",
+      route_preview: {
+        points: [
+          [0, 1],
+          [1, 0],
+        ],
+      },
+    },
+    available_toggles: { route: true, pace: true, coins: true, podium: true },
+    existing_card_id: null,
+  });
+
+  assert.equal(restoredEligibility.eligible, true);
+  assert.equal(restoredEligibility.existingCardId, null);
+
+  const wire = buildCreateShareCardWireBody({
+    roomId: "rm_restored_1",
+    themeId: "chalk",
+    options: { route: true, pace: true, coins: true, podium: true },
+  });
+  assert.deepEqual(wire, {
+    room_id: "rm_restored_1",
+    theme_id: "chalk",
+    options: { route: true, pace: true, coins: true, podium: true },
+  });
 });

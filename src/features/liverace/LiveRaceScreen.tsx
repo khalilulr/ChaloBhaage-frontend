@@ -1,21 +1,32 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AppState, BackHandler, Linking, Platform, ScrollView, View } from "react-native";
+import {
+  AppState,
+  BackHandler,
+  Linking,
+  Platform,
+  Pressable,
+  ScrollView,
+  View,
+} from "react-native";
 import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { activateKeepAwakeAsync, deactivateKeepAwake } from "expo-keep-awake";
 import { MaterialIcons } from "@expo/vector-icons";
 import { Button, Card, TelemetryText } from "@/components";
+import { useActivityConfig } from "@/features/activity/useActivity";
 import { buildHref, ROUTES } from "@/navigation/routes";
 import {
   evaluateGpsStep,
   expoRunRecorder,
   formatPaceLabel,
   setBackgroundPointHandler,
+  sumTrackDistanceMeters,
   type GpsSignalQuality,
+  type GpsStepFilterConfig,
   type LocationPermissionStatus,
 } from "@/services";
 import { useAppStore } from "@/stores/useAppStore";
-import { COLORS, FONT_FAMILIES, SPACING } from "@/theme/tokens";
+import { COLORS, FONT_FAMILIES, RADII, SPACING } from "@/theme/tokens";
 import type { RoutePoint } from "@/types/domain";
 import { ClusterSheet } from "./ClusterSheet";
 import { LiveLeaveSheet, LiveProUpsellSheet, SavingOverlay } from "./LiveRaceOverlays";
@@ -65,8 +76,21 @@ export function LiveRaceScreen() {
       : null;
 
   const isPro = useAuthoritativeProStatus(datasetMode);
+  const { config: activityConfig } = useActivityConfig(datasetMode === "live");
   const stream = useLiveRaceStream(effectiveRoomId, datasetMode);
   const { machine, roomSnapshot, sendRawWsMessage, refetch: refetchRoom } = stream;
+
+  const gpsFilterConfigRef = useRef<GpsStepFilterConfig | undefined>(undefined);
+  useEffect(() => {
+    gpsFilterConfigRef.current = activityConfig
+      ? {
+          goodMaxAccuracyM: activityConfig.gps.goodMaxAccuracyM,
+          weakMaxAccuracyM: activityConfig.gps.weakMaxAccuracyM,
+          maxSpeedKmh: activityConfig.run.maxSpeedKmh,
+          stationarySpeedThresholdMps: activityConfig.run.autoPause.speedThresholdMps,
+        }
+      : undefined;
+  }, [activityConfig]);
 
   const viewMode = resolveLiveRaceViewMode({
     datasetMode,
@@ -100,16 +124,21 @@ export function LiveRaceScreen() {
   const [leaveSheetVisible, setLeaveSheetVisible] = useState(false);
   const [upsellVisible, setUpsellVisible] = useState(false);
   const [savingVisible, setSavingVisible] = useState(() => finishHook.hasPersistedRetryForRoom);
+  const [resultsBannerDismissedVersion, setResultsBannerDismissedVersion] = useState(0);
 
   const allowExitRef = useRef(false);
   const didNavigateResultsRef = useRef(false);
   const didAutoResumeRef = useRef(false);
-  const didCheckFinishedRoomRef = useRef(false);
+  const isCheckingFinishedRoomRef = useRef(false);
   const didStartFinishLocallyRef = useRef(false);
-  const didLeaveLocallyRef = useRef(false);
+  const didLeaveLocallyRef = useRef(Boolean(matchingSession?.explicitlyLeft));
   const pointsRef = useRef<RoutePoint[]>(matchingSession?.trackPoints ?? []);
   const unsentPointsRef = useRef<LiveRacePathPoint[]>([]);
-  const distanceMRef = useRef(matchingSession?.distanceM ?? 0);
+  const distanceMRef = useRef(
+    matchingSession?.trackPoints && matchingSession.trackPoints.length >= 2
+      ? sumTrackDistanceMeters(matchingSession.trackPoints)
+      : (matchingSession?.distanceM ?? 0)
+  );
   const lastWsSendMsRef = useRef(0);
   const [fallbackStartMs] = useState(() => matchingSession?.startedAtMs ?? Date.now());
   const keepAwakeRef = useRef(false);
@@ -147,10 +176,10 @@ export function LiveRaceScreen() {
   }, [datasetMode]);
 
   const flushProgressToWs = useCallback(
-    (nextDistM: number) => {
+    (nextDistM: number, forceImmediate = false) => {
       if (datasetMode !== "live") return;
       const now = Date.now();
-      if (now - lastWsSendMsRef.current < 1800) return;
+      if (!forceImmediate && now - lastWsSendMsRef.current < 1800) return;
       const frame = buildProgressWsFrame(nextDistM, now, unsentPointsRef.current);
       if (sendRawWsMessage(frame)) {
         lastWsSendMsRef.current = now;
@@ -160,16 +189,26 @@ export function LiveRaceScreen() {
     [datasetMode, sendRawWsMessage]
   );
 
+  // Immediately push accumulated background progress when WS connects/reconnects.
+  useEffect(() => {
+    if (datasetMode !== "live" || stream.wsConnectTick <= 0) return;
+    flushProgressToWs(distanceMRef.current, true);
+  }, [datasetMode, flushProgressToWs, stream.wsConnectTick]);
+
   const handleIncomingPoint = useCallback(
     (point: RoutePoint, signal: GpsSignalQuality) => {
       setGpsSignal(signal);
       const prev = pointsRef.current[pointsRef.current.length - 1];
-      const step = evaluateGpsStep(prev, point);
+      const step = evaluateGpsStep(prev, point, gpsFilterConfigRef.current);
       setGpsSignal(step.signal);
       if (!step.accepted) return;
 
-      pointsRef.current = [...pointsRef.current, point];
-      const nextDistM = distanceMRef.current + step.deltaKm * 1000;
+      const nextPoints = [...pointsRef.current, point];
+      pointsRef.current = nextPoints;
+      const nextDistM =
+        nextPoints.length >= 2
+          ? sumTrackDistanceMeters(nextPoints)
+          : distanceMRef.current + step.deltaKm * 1000;
       distanceMRef.current = nextDistM;
       setLocalDistanceM(nextDistM);
 
@@ -180,7 +219,7 @@ export function LiveRaceScreen() {
           ...base,
           startedAtMs: base.startedAtMs ?? fallbackStartMs,
           distanceM: nextDistM,
-          trackPoints: pointsRef.current,
+          trackPoints: nextPoints,
         });
       }
 
@@ -189,8 +228,8 @@ export function LiveRaceScreen() {
         lng: point.longitude,
         t: point.timestampMs,
       });
-      if (unsentPointsRef.current.length > 10) {
-        unsentPointsRef.current = unsentPointsRef.current.slice(-10);
+      if (unsentPointsRef.current.length > 20) {
+        unsentPointsRef.current = unsentPointsRef.current.slice(-20);
       }
 
       if (prev && step.deltaKm > 0.004) {
@@ -203,7 +242,13 @@ export function LiveRaceScreen() {
     [datasetMode, effectiveRoomId, fallbackStartMs, flushProgressToWs, setActiveRaceSession]
   );
 
-  // Permissions + GPS recorder lifecycle
+  const handleIncomingPointRef = useRef(handleIncomingPoint);
+  useEffect(() => {
+    handleIncomingPointRef.current = handleIncomingPoint;
+  }, [handleIncomingPoint]);
+
+  // Permissions + GPS recorder lifecycle (kept stable across the live race so OS background
+  // tracking never restarts when local state updates).
   useEffect(() => {
     if (datasetMode !== "live") return;
     let active = true;
@@ -218,11 +263,22 @@ export function LiveRaceScreen() {
       if (status === "granted") {
         setBackgroundPointHandler((bgPts) => {
           for (const pt of bgPts) {
-            handleIncomingPoint(pt, "good");
+            handleIncomingPointRef.current(pt, "good");
           }
         });
         await expoRunRecorder.startRecording({
-          onPoint: handleIncomingPoint,
+          gpsThresholds: gpsFilterConfigRef.current
+            ? {
+                goodMaxAccuracyM: gpsFilterConfigRef.current.goodMaxAccuracyM,
+                weakMaxAccuracyM: gpsFilterConfigRef.current.weakMaxAccuracyM,
+              }
+            : undefined,
+          foregroundNotification: {
+            title: "ChaloBhaage Race Active",
+            body: "Recording your live race GPS and progress.",
+            color: COLORS.primary,
+          },
+          onPoint: (pt, sig) => handleIncomingPointRef.current(pt, sig),
           onError: (reason) => {
             if (!active) return;
             if (reason === "permission_revoked") setPermStatus("denied");
@@ -239,6 +295,15 @@ export function LiveRaceScreen() {
         void expoRunRecorder.getPermissionStatus().then((st) => {
           if (active) setPermStatus(st);
         });
+      } else if ((next === "background" || next === "inactive") && effectiveRoomId) {
+        const cur = useAppStore.getState().activeRaceSession;
+        const base = cur && cur.roomId === effectiveRoomId ? cur : { roomId: effectiveRoomId };
+        setActiveRaceSession({
+          ...base,
+          startedAtMs: base.startedAtMs ?? fallbackStartMs,
+          distanceM: distanceMRef.current,
+          trackPoints: pointsRef.current,
+        });
       }
     });
 
@@ -248,7 +313,7 @@ export function LiveRaceScreen() {
       setBackgroundPointHandler(null);
       void expoRunRecorder.stopRecording();
     };
-  }, [datasetMode, handleIncomingPoint]);
+  }, [datasetMode, effectiveRoomId, fallbackStartMs, setActiveRaceSession]);
 
   // Clock tick synced to server go_at + clockOffsetMs
   useEffect(() => {
@@ -273,23 +338,28 @@ export function LiveRaceScreen() {
       setSavingVisible(true);
       clearAttemptError();
 
-      const serverMe = machine.runners.find((r) => r.runnerId === machine.meRunnerId);
       const storedSession = useAppStore.getState().activeRaceSession;
-      const storedDist =
-        storedSession?.roomId === effectiveRoomId ? (storedSession.distanceM ?? 0) : 0;
-      const bestDistM = Math.max(
-        distanceMRef.current,
-        storedDist,
-        extraDistM,
-        serverMe?.distanceM ?? 0,
-        machine.resultsOnlyDistanceM ?? 0
-      );
       const trackToPersist =
         pointsRef.current.length > 0
           ? pointsRef.current
           : storedSession?.roomId === effectiveRoomId
             ? (storedSession.trackPoints ?? [])
             : [];
+      const trackDistanceM =
+        trackToPersist.length >= 2 ? sumTrackDistanceMeters(trackToPersist) : null;
+      const serverMe = machine.runners.find((r) => r.runnerId === machine.meRunnerId);
+      const storedDist =
+        storedSession?.roomId === effectiveRoomId ? (storedSession.distanceM ?? 0) : 0;
+      const bestDistM =
+        trackDistanceM !== null
+          ? trackDistanceM
+          : Math.max(
+              distanceMRef.current,
+              storedDist,
+              extraDistM,
+              serverMe?.distanceM ?? 0,
+              machine.resultsOnlyDistanceM ?? 0
+            );
 
       const goIso =
         roomSnapshot?.goAt ??
@@ -359,13 +429,14 @@ export function LiveRaceScreen() {
 
     const meRunnerStatus =
       machine.runners.find((r) => r.runnerId === machine.meRunnerId)?.status ?? null;
-    const alreadyFinishedOrLeft =
-      didStartFinishLocallyRef.current ||
+    const isExplicitLocalLeave =
       didLeaveLocallyRef.current ||
-      meRunnerStatus === "finished" ||
-      meRunnerStatus === "left";
+      Boolean(useAppStore.getState().activeRaceSession?.explicitlyLeft);
+    // Only THIS user's explicit Leave may skip uploading; never skip because server marked status === "left".
+    const alreadyFinishedOrExplicitLeave =
+      didStartFinishLocallyRef.current || isExplicitLocalLeave || meRunnerStatus === "finished";
 
-    if (alreadyFinishedOrLeft) {
+    if (alreadyFinishedOrExplicitLeave) {
       const tShow = setTimeout(() => setSavingVisible(true), 0);
       const tGo = setTimeout(() => navigateToResults(effectiveRoomId), 900);
       return () => {
@@ -389,39 +460,48 @@ export function LiveRaceScreen() {
     navigateToResults,
   ]);
 
-  // On restart into an already-finished room (with no in-progress finish): check results; if not saved/left yet, upload & attach once.
+  // Recover run whenever room is found finished (on snapshot sync, WS reconnect, app resume, or restart).
+  // Never treat server `status === "left"` alone as an explicit leave!
   useEffect(() => {
     if (
       datasetMode !== "live" ||
       !effectiveRoomId ||
       roomSnapshot?.status !== "finished" ||
-      didCheckFinishedRoomRef.current ||
+      isCheckingFinishedRoomRef.current ||
       didNavigateResultsRef.current ||
       finishHook.isPending ||
       finishHook.hasPersistedRetryForRoom
     ) {
       return;
     }
-    didCheckFinishedRoomRef.current = true;
+    isCheckingFinishedRoomRef.current = true;
     const tRun = setTimeout(() => {
       setSavingVisible(true);
-      void checkFinishedRoomStatus(effectiveRoomId).then((res) => {
-        if (!res || didNavigateResultsRef.current) {
-          setSavingVisible(false);
-          return;
-        }
-        const meRes = res.runners.find((r) => r.isMe);
-        const alreadyLeft = didLeaveLocallyRef.current || meRes?.status === "left";
-        const alreadySaved = didStartFinishLocallyRef.current || Boolean(res.me.activityId);
-        if (alreadyLeft || alreadySaved) {
-          setActiveRaceSession(null);
-          navigateToResults(effectiveRoomId);
-          return;
-        }
-        void executeFinishAttempt("upload_activity", meRes?.distanceM ?? 0);
-      });
+      void checkFinishedRoomStatus(effectiveRoomId)
+        .then((res) => {
+          if (!res || didNavigateResultsRef.current) {
+            setSavingVisible(false);
+            return;
+          }
+          const meRes = res.runners.find((r) => r.isMe);
+          const explicitLeave =
+            didLeaveLocallyRef.current ||
+            Boolean(useAppStore.getState().activeRaceSession?.explicitlyLeft);
+          const alreadySaved = didStartFinishLocallyRef.current || Boolean(res.me.activityId);
+          if (explicitLeave || alreadySaved) {
+            setActiveRaceSession(null);
+            navigateToResults(effectiveRoomId);
+            return;
+          }
+          void executeFinishAttempt("upload_activity", meRes?.distanceM ?? 0);
+        })
+        .finally(() => {
+          isCheckingFinishedRoomRef.current = false;
+        });
     }, 0);
-    return () => clearTimeout(tRun);
+    return () => {
+      clearTimeout(tRun);
+    };
   }, [
     checkFinishedRoomStatus,
     datasetMode,
@@ -452,6 +532,10 @@ export function LiveRaceScreen() {
     const targetRoomId = effectiveRoomId ?? machine.roomId ?? "mock_room";
     clearLeaveError();
     didLeaveLocallyRef.current = true;
+    const curSession = useAppStore.getState().activeRaceSession;
+    if (curSession && curSession.roomId === targetRoomId) {
+      setActiveRaceSession({ ...curSession, explicitlyLeft: true });
+    }
     const serverMe = machine.runners.find((r) => r.runnerId === machine.meRunnerId);
     const bestDistM = Math.max(
       distanceMRef.current,
@@ -470,6 +554,10 @@ export function LiveRaceScreen() {
       exitAfterLeave(out.destination, out.payload.roomId);
     } catch {
       didLeaveLocallyRef.current = false;
+      const latestSession = useAppStore.getState().activeRaceSession;
+      if (latestSession && latestSession.roomId === targetRoomId) {
+        setActiveRaceSession({ ...latestSession, explicitlyLeft: false });
+      }
       // Inline error shown inside LiveLeaveSheet
     }
   };
@@ -577,6 +665,51 @@ export function LiveRaceScreen() {
                 isResultsOnly={isResultsOnly}
               />
 
+              {machine.lastResultsVersion > 0 &&
+              machine.lastResultsVersion > resultsBannerDismissedVersion ? (
+                <View
+                  accessibilityRole="alert"
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: SPACING.xs,
+                    padding: SPACING.sm,
+                    borderRadius: RADII.md,
+                    backgroundColor: "rgba(0, 210, 255, 0.12)",
+                    borderWidth: 1,
+                    borderColor: COLORS.electricCyan,
+                  }}
+                >
+                  <View
+                    style={{ flexDirection: "row", alignItems: "center", gap: SPACING.xs, flex: 1 }}
+                  >
+                    <MaterialIcons name="update" size={18} color={COLORS.electricCyan} />
+                    <TelemetryText
+                      variant="bodySm"
+                      color={COLORS.electricCyan}
+                      style={{ fontFamily: FONT_FAMILIES.headlineSemiBold, fontSize: 13, flex: 1 }}
+                    >
+                      {LIVE_RACE_STRINGS.resultsUpdatedBanner}
+                    </TelemetryText>
+                  </View>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Dismiss results updated banner"
+                    onPress={() => setResultsBannerDismissedVersion(machine.lastResultsVersion)}
+                    hitSlop={10}
+                    style={{
+                      width: 28,
+                      height: 28,
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
+                    <MaterialIcons name="close" size={16} color={COLORS.electricCyan} />
+                  </Pressable>
+                </View>
+              ) : null}
+
               {permStatus !== "granted" && datasetMode === "live" ? (
                 <Card
                   variant="surface"
@@ -658,6 +791,7 @@ export function LiveRaceScreen() {
                   <RaceTrackPanel
                     runners={machine.runners}
                     meRunnerId={machine.meRunnerId}
+                    raceMeta={machine.raceMeta}
                     overtakeTick={machine.overtakeTick}
                     onOpenCluster={(cluster) => setSelectedCluster(cluster)}
                   />
@@ -685,7 +819,11 @@ export function LiveRaceScreen() {
         )}
       </ScrollView>
 
-      <ClusterSheet cluster={selectedCluster} onClose={() => setSelectedCluster(null)} />
+      <ClusterSheet
+        cluster={selectedCluster}
+        raceMeta={machine.raceMeta}
+        onClose={() => setSelectedCluster(null)}
+      />
 
       <LiveLeaveSheet
         visible={leaveSheetVisible}

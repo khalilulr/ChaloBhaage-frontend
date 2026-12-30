@@ -41,6 +41,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         "ACCESS_COARSE_LOCATION",
         "ACCESS_FINE_LOCATION",
         "ACCESS_BACKGROUND_LOCATION",
+        "FOREGROUND_SERVICE",
+        "FOREGROUND_SERVICE_LOCATION",
         "ACTIVITY_RECOGNITION",
       ],
       predictiveBackGestureEnabled: false,
@@ -64,6 +66,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         {
           locationAlwaysAndWhenInUsePermission:
             "Allow ChaloBhaage to track your runs, walks, and live races even when the screen is off.",
+          isAndroidBackgroundLocationEnabled: true,
+          isAndroidForegroundServiceEnabled: true,
         },
       ],
       "expo-status-bar",

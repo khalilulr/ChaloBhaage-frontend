@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { BackHandler, Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -7,12 +7,22 @@ import { Button, Card, TelemetryText } from "@/components";
 import { buildHref, ROUTES } from "@/navigation/routes";
 import { useAppStore } from "@/stores/useAppStore";
 import { COLORS, FONT_FAMILIES, RADII, SPACING } from "@/theme/tokens";
-import { buildShareCardNavigationParams, resolveResultsActionStates } from "./liveRaceLogic";
+import {
+  buildShareCardNavigationParams,
+  didPodiumListChange,
+  resolveResultsActionStates,
+  SHARE_CARDS_MERGED_IN_BRANCH,
+} from "./liveRaceLogic";
 import { RaceResultsSkeleton } from "./LiveRaceSkeletons";
 import { ResultsPodium } from "./ResultsPodium";
 import { ResultsStandingsList } from "./ResultsStandingsList";
 import { LIVE_RACE_STRINGS } from "./strings";
-import { resolveLiveRaceDatasetMode, useLiveRaceStream, useRaceResults } from "./useLiveRace";
+import {
+  resolveLiveRaceDatasetMode,
+  useDisqualifiedActivityAppealLookup,
+  useLiveRaceStream,
+  useRaceResults,
+} from "./useLiveRace";
 
 export function RaceResultsScreen() {
   const router = useRouter();
@@ -29,20 +39,77 @@ export function RaceResultsScreen() {
   const isGuestMode = useAppStore((s) => s.isGuestMode);
   const isGuest = !isAuthenticated || isGuestMode;
 
+  const [resultsUpdatedBannerVisible, setResultsUpdatedBannerVisible] = useState(false);
+
   const resultsQuery = useRaceResults(effectiveRoomId, datasetMode);
   const results = resultsQuery.data;
   const { refetch: refetchResults } = resultsQuery;
 
-  // Listen for live race.ended if currently showing pending results
-  const pendingRoomId =
-    results?.status === "pending" && datasetMode === "live" ? effectiveRoomId : null;
-  const pendingWs = useLiveRaceStream(pendingRoomId, "live");
+  const didInitialFocusRef = useRef(false);
+  const prevSnapshotRef = useRef<{
+    roomId: string;
+    podiumIds: string[];
+    resultsVersion: number;
+  } | null>(null);
+
+  const handleWsResultsUpdated = useCallback(() => {
+    setResultsUpdatedBannerVisible(true);
+    void refetchResults();
+  }, [refetchResults]);
+
+  // Keep room WebSocket subscribed whenever viewing live results so post-finish verification updates
+  // (`room.results_updated` and `race.ended`) trigger an immediate refetch and banner.
+  const wsRoomId =
+    datasetMode === "live" && Boolean(effectiveRoomId) && !resultsQuery.error?.isNotMember
+      ? effectiveRoomId
+      : null;
+  const liveWs = useLiveRaceStream(wsRoomId, "live", {
+    knownResultsVersion: results?.resultsVersion ?? 0,
+    onResultsUpdated: handleWsResultsUpdated,
+  });
 
   useEffect(() => {
-    if (pendingWs.machine.endedReason) {
+    if (liveWs.machine.endedReason) {
       void refetchResults();
     }
-  }, [pendingWs.machine.endedReason, refetchResults]);
+  }, [liveWs.machine.endedReason, refetchResults]);
+
+  // Refetch on screen focus so post-finish updates / appeal reversals show immediately on return.
+  useFocusEffect(
+    useCallback(() => {
+      if (!didInitialFocusRef.current) {
+        didInitialFocusRef.current = true;
+        return;
+      }
+      void refetchResults();
+    }, [refetchResults])
+  );
+
+  // Detect podium changes or results_version bumps after initial load and show confirmation banner.
+  useEffect(() => {
+    if (!results) return;
+    const prev = prevSnapshotRef.current;
+    const nextVersion = results.resultsVersion ?? 1;
+    if (prev && prev.roomId === results.roomId) {
+      const podiumChanged = didPodiumListChange(prev.podiumIds, results.podiumIds);
+      const versionIncreased = nextVersion > prev.resultsVersion;
+      if (podiumChanged || versionIncreased) {
+        const t = setTimeout(() => setResultsUpdatedBannerVisible(true), 0);
+        prevSnapshotRef.current = {
+          roomId: results.roomId,
+          podiumIds: [...results.podiumIds],
+          resultsVersion: nextVersion,
+        };
+        return () => clearTimeout(t);
+      }
+    }
+    prevSnapshotRef.current = {
+      roomId: results.roomId,
+      podiumIds: [...results.podiumIds],
+      resultsVersion: nextVersion,
+    };
+    return undefined;
+  }, [results]);
 
   const handleBackToHub = useCallback(() => {
     router.replace(ROUTES.raceArenaHub);
@@ -58,7 +125,29 @@ export function RaceResultsScreen() {
     }, [handleBackToHub])
   );
 
-  const actions = results ? resolveResultsActionStates(results, isGuest) : null;
+  const isMeDisqualified = Boolean(
+    results &&
+    (results.me.verificationState === "disqualified" ||
+      results.runners.find((r) => r.isMe)?.verificationState === "disqualified")
+  );
+  const appealLookup = useDisqualifiedActivityAppealLookup({
+    activityId: results?.me.activityId ?? null,
+    enabled:
+      Boolean(results?.me.activityId) &&
+      isMeDisqualified &&
+      results?.me.canAppeal === undefined &&
+      !isGuest &&
+      datasetMode === "live",
+  });
+
+  const actions = results
+    ? resolveResultsActionStates(
+        results,
+        isGuest,
+        SHARE_CARDS_MERGED_IN_BRANCH,
+        appealLookup.canAppeal
+      )
+    : null;
 
   return (
     <View style={{ flex: 1, backgroundColor: COLORS.canvas }}>
@@ -137,6 +226,48 @@ export function RaceResultsScreen() {
             <MaterialIcons name="emoji-events" size={22} color={COLORS.royalGold} />
           </View>
         </View>
+
+        {resultsUpdatedBannerVisible ? (
+          <View
+            accessibilityRole="alert"
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: SPACING.xs,
+              padding: SPACING.sm,
+              borderRadius: RADII.md,
+              backgroundColor: "rgba(0, 210, 255, 0.12)",
+              borderWidth: 1,
+              borderColor: COLORS.electricCyan,
+            }}
+          >
+            <View style={{ flexDirection: "row", alignItems: "center", gap: SPACING.xs, flex: 1 }}>
+              <MaterialIcons name="update" size={18} color={COLORS.electricCyan} />
+              <TelemetryText
+                variant="bodySm"
+                color={COLORS.electricCyan}
+                style={{ fontFamily: FONT_FAMILIES.headlineSemiBold, fontSize: 13, flex: 1 }}
+              >
+                {LIVE_RACE_STRINGS.resultsUpdatedBanner}
+              </TelemetryText>
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Dismiss results updated banner"
+              onPress={() => setResultsUpdatedBannerVisible(false)}
+              hitSlop={10}
+              style={{
+                width: 28,
+                height: 28,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <MaterialIcons name="close" size={16} color={COLORS.electricCyan} />
+            </Pressable>
+          </View>
+        ) : null}
 
         {resultsQuery.isShowingOfflineCache ? (
           <View
@@ -244,6 +375,65 @@ export function RaceResultsScreen() {
             ) : (
               <ResultsPodium results={results} />
             )}
+
+            {actions?.isDisqualified ? (
+              <Card
+                variant="surface"
+                borderColor={COLORS.error}
+                padding={SPACING.md}
+                style={{ gap: SPACING.sm }}
+              >
+                <View style={{ flexDirection: "row", alignItems: "center", gap: SPACING.xs }}>
+                  <MaterialIcons name="block" size={20} color={COLORS.error} />
+                  <TelemetryText
+                    variant="headlineMd"
+                    color={COLORS.error}
+                    style={{ fontFamily: FONT_FAMILIES.headlineBold }}
+                  >
+                    {LIVE_RACE_STRINGS.disqualifiedNoticeTitle}
+                  </TelemetryText>
+                </View>
+                <TelemetryText
+                  variant="bodySm"
+                  color={COLORS.textSecondary}
+                  style={{ fontSize: 13 }}
+                >
+                  {LIVE_RACE_STRINGS.disqualifiedNoticeBody}
+                </TelemetryText>
+                {actions.canAppeal || appealLookup.appealId ? (
+                  <Button
+                    label={
+                      appealLookup.appealId
+                        ? LIVE_RACE_STRINGS.viewAppealStatusCta
+                        : LIVE_RACE_STRINGS.appealDisqualificationCta
+                    }
+                    variant="secondary"
+                    leftIcon={<MaterialIcons name="gavel" size={18} color={COLORS.textPrimary} />}
+                    onPress={() => {
+                      if (appealLookup.appealId) {
+                        router.push(
+                          buildHref(ROUTES.appealStatus, {
+                            id: appealLookup.appealId,
+                            ...(results.me.activityId ? { activityId: results.me.activityId } : {}),
+                          })
+                        );
+                      } else if (results.me.activityId) {
+                        router.push(
+                          buildHref(ROUTES.activityDetailSplits, {
+                            id: results.me.activityId,
+                            type: results.raceType === "walk" ? "walk" : "run",
+                            from: "finish",
+                            action: "appeal",
+                          })
+                        );
+                      } else {
+                        router.push(buildHref(ROUTES.appealStatus));
+                      }
+                    }}
+                  />
+                ) : null}
+              </Card>
+            ) : null}
 
             <ResultsStandingsList results={results} />
 

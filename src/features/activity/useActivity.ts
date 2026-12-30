@@ -34,7 +34,7 @@ function readCachedActivityDetail(raw: unknown): EnrichedActivityDetail | null {
   }
 }
 
-export function useActivityConfig() {
+export function useActivityConfig(enabled = true) {
   const isOffline = useAppStore((s) => s.isOffline);
   const cachedRaw = useAppStore((s) => s.cachedActivityConfig);
   const setCachedActivityConfig = useAppStore((s) => s.setCachedActivityConfig);
@@ -42,7 +42,7 @@ export function useActivityConfig() {
   const query = useQuery<ActivityTrackingConfig, Error>({
     queryKey: ["activities", "config"],
     staleTime: CONFIG_STALE_TIME_MS,
-    enabled: !isOffline,
+    enabled: enabled && !isOffline,
     queryFn: () => activitiesService.getActivityConfig(),
   });
 

@@ -100,9 +100,11 @@ export {
   GUEST_RUN_LOCATION_TASK,
   haversineDistanceKm,
   setBackgroundPointHandler,
+  sumTrackDistanceMeters,
 } from "./runRecorder";
 export type {
   GpsSignalQuality,
+  GpsStepFilterConfig,
   LocationPermissionStatus,
   RunRecorderCallbacks,
   RunRecorderService,

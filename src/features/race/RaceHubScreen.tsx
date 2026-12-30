@@ -176,20 +176,28 @@ export function RaceHubScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: COLORS.canvas }}>
-      <ScreenHeader
-        title={RACE_STRINGS.hubTitle}
-        subtitle={RACE_STRINGS.hubSubtitle}
-        onBackPress={handleBack}
-        rightSlot={
-          <Button
-            variant="icon"
-            onPress={() => setIsNoticeVisible(true)}
-            accessibilityLabel="Open race rules and notice"
-            leftIcon={<MaterialIcons name="info-outline" size={22} color={COLORS.textPrimary} />}
-            style={{ width: 44, height: 44 }}
-          />
-        }
-      />
+      <View
+        style={{
+          paddingTop: insets.top + SPACING.md,
+          paddingHorizontal: SPACING.lg,
+          paddingBottom: SPACING.xs,
+        }}
+      >
+        <ScreenHeader
+          title={RACE_STRINGS.hubTitle}
+          subtitle={RACE_STRINGS.hubSubtitle}
+          onBackPress={handleBack}
+          rightSlot={
+            <Button
+              variant="icon"
+              onPress={() => setIsNoticeVisible(true)}
+              accessibilityLabel="Open race rules and notice"
+              leftIcon={<MaterialIcons name="info-outline" size={22} color={COLORS.textPrimary} />}
+              style={{ width: 44, height: 44 }}
+            />
+          }
+        />
+      </View>
 
       <ScrollView
         showsVerticalScrollIndicator={false}
@@ -259,9 +267,22 @@ export function RaceHubScreen() {
               </TelemetryText>
             </View>
             <Button
-              label={RACE_STRINGS.resumeLobbyCta}
+              label={
+                activeRaceSession.startedAtMs ? "Resume live race" : RACE_STRINGS.resumeLobbyCta
+              }
               variant="secondary"
-              onPress={() => handleNavigateLobby(activeRaceSession.roomId)}
+              onPress={() => {
+                if (activeRaceSession.startedAtMs) {
+                  router.push(
+                    buildHref(ROUTES.liveMultiplayerRace, {
+                      roomId: activeRaceSession.roomId,
+                      ...(activeRaceSession.code ? { code: activeRaceSession.code } : {}),
+                    })
+                  );
+                } else {
+                  handleNavigateLobby(activeRaceSession.roomId);
+                }
+              }}
             />
           </Card>
         ) : null}

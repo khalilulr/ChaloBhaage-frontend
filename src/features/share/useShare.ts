@@ -269,22 +269,42 @@ export function useEligibility(params: {
   const hasSource = Boolean(params.activityId?.trim() || params.roomId?.trim());
   const enabled = datasetMode !== "live" || (!isGuest && !isOffline && hasSource);
 
+  const queryKey = useMemo(
+    () =>
+      [
+        "share-cards",
+        "eligibility",
+        datasetMode,
+        params.activityId ?? "",
+        params.roomId ?? "",
+      ] as const,
+    [datasetMode, params.activityId, params.roomId]
+  );
+
   const query = useQuery<ShareEligibility, Error>({
-    queryKey: [
-      "share-cards",
-      "eligibility",
-      datasetMode,
-      params.activityId ?? "",
-      params.roomId ?? "",
-    ],
+    queryKey,
     enabled,
-    staleTime: CARDS_STALE_TIME_MS,
+    staleTime: 0,
+    refetchOnMount: "always",
     queryFn: () =>
       activeService.checkEligibility({
         activityId: params.activityId,
         roomId: params.roomId,
       }),
   });
+
+  const hasMountedRef = useRef(false);
+  const refetchEligibility = query.refetch;
+  useFocusEffect(
+    useCallback(() => {
+      if (!hasMountedRef.current) {
+        hasMountedRef.current = true;
+        return;
+      }
+      if (!enabled) return;
+      void refetchEligibility();
+    }, [enabled, refetchEligibility])
+  );
 
   return {
     data: query.data ?? null,
