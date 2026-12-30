@@ -7,6 +7,7 @@ import { MaterialIcons } from "@expo/vector-icons";
 import Svg, { Circle } from "react-native-svg";
 import { Button, ConfirmModal, RoutePreviewSvg, TelemetryText } from "@/components";
 import { buildHref, ROUTES } from "@/navigation/routes";
+import { useActivityConfig } from "@/features/activity/useActivity";
 import {
   evaluateGpsStep,
   expoRunRecorder,
@@ -15,6 +16,7 @@ import {
   GUEST_REWARD_RULES,
   setBackgroundPointHandler,
   type GpsSignalQuality,
+  type GpsStepFilterConfig,
   type LocationPermissionStatus,
 } from "@/services";
 import { useAppStore } from "@/stores/useAppStore";
@@ -37,6 +39,18 @@ export default function LiveRunScreen() {
   const isGuestMode = useAppStore((s) => s.isGuestMode);
   const startOrUpdateActiveRun = useAppStore((s) => s.startOrUpdateActiveRun);
   const recordGuestRun = useAppStore((s) => s.recordGuestRun);
+  const { config: activityConfig } = useActivityConfig();
+  const gpsFilterConfigRef = useRef<GpsStepFilterConfig | undefined>(undefined);
+  useEffect(() => {
+    gpsFilterConfigRef.current = activityConfig
+      ? {
+          goodMaxAccuracyM: activityConfig.gps.goodMaxAccuracyM,
+          weakMaxAccuracyM: activityConfig.gps.weakMaxAccuracyM,
+          maxSpeedKmh: activityConfig.run.maxSpeedKmh,
+          stationarySpeedThresholdMps: activityConfig.run.autoPause.speedThresholdMps,
+        }
+      : undefined;
+  }, [activityConfig]);
 
   const [runState, setRunState] = useState<RunState>("ready");
   const [countdownNum, setCountdownNum] = useState(3);
@@ -101,7 +115,7 @@ export default function LiveRunScreen() {
 
     const currentPoints = pointsRef.current;
     const prev = currentPoints[currentPoints.length - 1];
-    const step = evaluateGpsStep(prev, point);
+    const step = evaluateGpsStep(prev, point, gpsFilterConfigRef.current);
     setGpsSignal(step.signal);
 
     if (!step.accepted) return;
@@ -127,6 +141,7 @@ export default function LiveRunScreen() {
     });
 
     const result = await expoRunRecorder.startRecording({
+      gpsThresholds: gpsFilterConfigRef.current,
       onPoint: appendLocationPoint,
       onError: (reason) => {
         if (reason === "permission_revoked") {

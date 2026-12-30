@@ -207,6 +207,8 @@ export function LiveWalkScreen() {
       const step = evaluateGpsStep(prev, point, {
         goodMaxAccuracyM: config.gps.goodMaxAccuracyM,
         weakMaxAccuracyM: config.gps.weakMaxAccuracyM,
+        maxSpeedKmh: config.walk.maxSpeedKmh,
+        stationarySpeedThresholdMps: config.walk.autoPause.speedThresholdMps,
       });
       setGpsSignal(step.signal);
 
