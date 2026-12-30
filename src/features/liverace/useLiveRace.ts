@@ -308,6 +308,7 @@ export function useLiveRaceStream(
               onResultsUpdatedRef.current?.(frame);
             }
             void queryClient.invalidateQueries({ queryKey: ["rooms", "results"] });
+            void queryClient.invalidateQueries({ queryKey: ["share-cards"] });
           }
           setMachine((prev) => applyLiveRaceFrameToState(prev, frame, Date.now()));
         } catch {
@@ -672,10 +673,17 @@ function readCachedResults(raw: unknown): RaceResultsPayload | null {
 
 export function useRaceResults(roomId: string | null, datasetMode: LiveRaceDatasetMode = "live") {
   const activeService = useActiveLiveRaceService(datasetMode);
+  const queryClient = useQueryClient();
   const isOffline = useAppStore((s) => s.isOffline);
   const cachedMap = useAppStore((s) => s.cachedRaceResults);
   const setCachedRaceResult = useAppStore((s) => s.setCachedRaceResult);
   const setActiveRaceSession = useAppStore((s) => s.setActiveRaceSession);
+  const lastShareSyncRef = useRef<{
+    roomId: string;
+    resultsVersion: number;
+    verificationState: string | null;
+    canShare: boolean;
+  } | null>(null);
 
   const targetId =
     roomId ?? (datasetMode !== "live" ? LIVE_RACE_MOCK_DATASETS[datasetMode].results.roomId : "");
@@ -696,6 +704,23 @@ export function useRaceResults(roomId: string | null, datasetMode: LiveRaceDatas
   useEffect(() => {
     if (query.data && datasetMode === "live" && targetId) {
       setCachedRaceResult(targetId, query.data);
+      const nextSync = {
+        roomId: targetId,
+        resultsVersion: query.data.resultsVersion ?? 1,
+        verificationState: query.data.me.verificationState ?? null,
+        canShare: query.data.me.canShare,
+      };
+      const prevSync = lastShareSyncRef.current;
+      if (
+        prevSync &&
+        prevSync.roomId === nextSync.roomId &&
+        (prevSync.resultsVersion !== nextSync.resultsVersion ||
+          prevSync.verificationState !== nextSync.verificationState ||
+          prevSync.canShare !== nextSync.canShare)
+      ) {
+        void queryClient.invalidateQueries({ queryKey: ["share-cards"] });
+      }
+      lastShareSyncRef.current = nextSync;
       if (query.data.status === "ready") {
         const active = useAppStore.getState().activeRaceSession;
         if (active?.roomId === targetId) {
@@ -703,7 +728,7 @@ export function useRaceResults(roomId: string | null, datasetMode: LiveRaceDatas
         }
       }
     }
-  }, [datasetMode, query.data, setActiveRaceSession, setCachedRaceResult, targetId]);
+  }, [datasetMode, query.data, queryClient, setActiveRaceSession, setCachedRaceResult, targetId]);
 
   const cachedData = useMemo(
     () => (targetId ? readCachedResults(cachedMap[targetId]) : null),

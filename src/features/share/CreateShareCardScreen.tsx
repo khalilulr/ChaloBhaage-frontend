@@ -74,7 +74,9 @@ export function CreateShareCardScreen() {
   const matchedExistingCard = useMemo(() => {
     const existingId = eligibility?.existingCardId;
     if (!existingId) return null;
-    const found = cardsQuery.items.find((c) => c.id === existingId || c.shareId === existingId);
+    const found = cardsQuery.items.find(
+      (c) => (c.id === existingId || c.shareId === existingId) && c.status === "active"
+    );
     return found ? { ...found, existing: true } : null;
   }, [cardsQuery.items, eligibility?.existingCardId]);
 
