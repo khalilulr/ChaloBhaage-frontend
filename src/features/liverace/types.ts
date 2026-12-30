@@ -336,12 +336,15 @@ export interface TrackLayoutResult {
   items: TrackLayoutItem[];
   showRankNumbers: boolean;
   leaderPct: number;
+  axisTicks: string[];
 }
 
 export interface LiveGapChip {
   kind: "leader" | "ahead" | "behind";
   runnerId: string | null;
   text: string;
+  runnerName?: string;
+  gapLabel?: string;
 }
 
 export interface MappedLiveRaceError {

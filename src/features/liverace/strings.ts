@@ -57,6 +57,12 @@ export const LIVE_RACE_STRINGS = {
   resultsOfflineBanner: "Offline — showing cached race results",
   resultsUpdatedBanner: "Results updated after verification",
   pendingVerificationChip: "Pending verification",
+  pendingVerificationExplain:
+    "Verification is in progress. Results update automatically once complete.",
+  underReviewExplain: "A run is under review. Results update automatically if standings change.",
+  pendingAndReviewExplain: "Verification and review are in progress. Results update automatically.",
+  myPendingRowExplain: "Results update automatically once verification finishes.",
+  myUnderReviewRowExplain: "Your run is under review. Results update automatically.",
   underReviewChip: "Under review",
   disqualifiedNoticeTitle: "Result disqualified",
   disqualifiedNoticeBody:

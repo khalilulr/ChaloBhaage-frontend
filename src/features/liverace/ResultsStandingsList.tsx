@@ -63,7 +63,13 @@ export function ResultsStandingsList({ results }: ResultsStandingsListProps) {
               }}
             >
               <View
-                style={{ flexDirection: "row", alignItems: "center", gap: SPACING.gap, flex: 1 }}
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: SPACING.gap,
+                  flex: 1,
+                  minWidth: 0,
+                }}
               >
                 <TelemetryText
                   variant="headlineMd"
@@ -88,6 +94,7 @@ export function ResultsStandingsList({ results }: ResultsStandingsListProps) {
                     height: 10,
                     borderRadius: RADII.full,
                     backgroundColor: dotColor,
+                    flexShrink: 0,
                   }}
                 />
 
@@ -101,13 +108,25 @@ export function ResultsStandingsList({ results }: ResultsStandingsListProps) {
                         : COLORS.textPrimary
                   }
                   numberOfLines={1}
-                  style={{ fontFamily: FONT_FAMILIES.headlineSemiBold, fontSize: 15, flex: 1 }}
+                  style={{
+                    fontFamily: FONT_FAMILIES.headlineSemiBold,
+                    fontSize: 15,
+                    flex: 1,
+                    minWidth: 0,
+                  }}
                 >
                   {runner.isMe ? `${runner.displayName} (You)` : runner.displayName}
                 </TelemetryText>
               </View>
 
-              <View style={{ flexDirection: "row", alignItems: "center", gap: SPACING.sm }}>
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: SPACING.sm,
+                  flexShrink: 0,
+                }}
+              >
                 {!isInactive ? (
                   <TelemetryText
                     variant="bodySm"
@@ -167,6 +186,18 @@ export function ResultsStandingsList({ results }: ResultsStandingsListProps) {
                 {verification.label}
               </TelemetryText>
             </View>
+            {runner.isMe &&
+            (verification.key === "pending" || verification.key === "under_review") ? (
+              <TelemetryText
+                variant="bodySm"
+                color={COLORS.textSecondary}
+                style={{ fontSize: 13, marginLeft: 38 }}
+              >
+                {verification.key === "under_review"
+                  ? LIVE_RACE_STRINGS.myUnderReviewRowExplain
+                  : LIVE_RACE_STRINGS.myPendingRowExplain}
+              </TelemetryText>
+            ) : null}
           </View>
         );
       })}

@@ -17,6 +17,7 @@ import {
   didPodiumListChange,
   formatRunnerPrimaryMetric,
   formatRunnerRankLabel,
+  formatRunnerTrackDistance,
   getRunnerStatusMeta,
   getRunnerVerificationPresentation,
   HOLD_FINISH_DURATION_MS,
@@ -350,7 +351,7 @@ test("Left and disconnected runner indicators use distinct icons and readable te
   const unknown = getRunnerStatusMeta("mystery_status");
 
   assert.equal(disconnected.iconName, "cloud-off");
-  assert.equal(disconnected.label, "Offline");
+  assert.equal(disconnected.label, "Disconnected");
 
   assert.equal(left.iconName, "logout");
   assert.equal(left.label, "Left");
@@ -361,7 +362,7 @@ test("Left and disconnected runner indicators use distinct icons and readable te
   assert.equal(active.iconName, "directions-run");
   assert.equal(active.label, "Active");
 
-  assert.equal(dnf.iconName, "help-outline");
+  assert.equal(dnf.iconName, "timer-off");
   assert.equal(dnf.label, "DNF");
 
   assert.ok(unknown.iconName.length > 0 && unknown.label.length > 0);
@@ -1446,4 +1447,170 @@ test("Notification deep linking routes affected members cleanly to Race Results 
   const rootLayout = fs.readFileSync(path.join(root, "src/app/_layout.tsx"), "utf8");
   assert.match(rootLayout, /NotificationDeepLinkHost/);
   assert.match(rootLayout, /resolveNotificationDeepLink/);
+});
+
+test("Distance track uses km axis & progress_pct; timed track places runners by server distance_m & metres axis", () => {
+  const distanceMeta = { type: "distance", target: 5, unit: "km", status: "live" };
+  const distanceLayout = computeTrackLayout(
+    MOCK_LIVE_4_RUNNERS.standingsFrame.runners,
+    "mb_me",
+    distanceMeta
+  );
+  assert.deepEqual(distanceLayout.axisTicks, ["0 km", "1.25", "2.5", "3.75", "5 km"]);
+  assert.equal(formatRunnerTrackDistance(3900, distanceMeta), "3.90 km");
+
+  // Timed race: both runners share server progress_pct = 46 (elapsed time %), yet are 23 m apart.
+  const timedMeta = { type: "timed", target: 15, unit: "min", status: "live" };
+  const timedRunners = [
+    {
+      runnerId: "mb_leader",
+      displayName: "LeaderWithVeryLongName",
+      initial: "L",
+      colorKey: "crimson",
+      rank: 1,
+      progressPct: 46,
+      distanceM: 123,
+      gapToMeM: 23,
+      status: "active",
+      finishedAtMs: null,
+    },
+    {
+      runnerId: "mb_me",
+      displayName: "MeRunnerWithVeryLongName",
+      initial: "M",
+      colorKey: "teal",
+      rank: 2,
+      progressPct: 46,
+      distanceM: 100,
+      gapToMeM: 0,
+      status: "active",
+      finishedAtMs: null,
+    },
+  ];
+  const timedLayout = computeTrackLayout(timedRunners, "mb_me", timedMeta);
+  assert.deepEqual(timedLayout.axisTicks, ["0 m", "31", "62", "92", "123 m"]);
+  assert.equal(formatRunnerTrackDistance(123, timedMeta), "123 m");
+  assert.equal(formatRunnerTrackDistance(100, timedMeta), "100 m");
+
+  const leaderItem = timedLayout.items.find((i) => i.id === "mb_leader");
+  const meItem = timedLayout.items.find((i) => i.id === "mb_me");
+  assert.ok(leaderItem && meItem);
+  assert.equal(leaderItem.progressPct, 100);
+  assert.ok(Math.abs(meItem.progressPct - (100 / 123) * 100) < 0.01);
+});
+
+test("Runners at identical position stagger onto distinct lanes; RaceHub & CreateRoom apply insets.top; top strip keeps timer unclipped", () => {
+  const tiedStartRunners = [
+    {
+      runnerId: "mb_1",
+      displayName: "FirstLeader",
+      initial: "F",
+      colorKey: "crimson",
+      rank: 1,
+      progressPct: 50,
+      distanceM: 2500,
+      gapToMeM: 0,
+      status: "active",
+      finishedAtMs: null,
+    },
+    {
+      runnerId: "mb_me",
+      displayName: "VeryLongYouRunnerDisplayName",
+      initial: "V",
+      colorKey: "teal",
+      rank: 2,
+      progressPct: 50,
+      distanceM: 2500,
+      gapToMeM: 0,
+      status: "active",
+      finishedAtMs: null,
+    },
+    {
+      runnerId: "mb_3",
+      displayName: "ThirdRunner",
+      initial: "T",
+      colorKey: "amber",
+      rank: 3,
+      progressPct: 50,
+      distanceM: 2500,
+      gapToMeM: 0,
+      status: "active",
+      finishedAtMs: null,
+    },
+    {
+      runnerId: "mb_4",
+      displayName: "FourthRunner",
+      initial: "F",
+      colorKey: "violet",
+      rank: 4,
+      progressPct: 50,
+      distanceM: 2500,
+      gapToMeM: 0,
+      status: "active",
+      finishedAtMs: null,
+    },
+  ];
+  const layout = computeTrackLayout(tiedStartRunners, "mb_me", {
+    type: "distance",
+    target: 5,
+    unit: "km",
+    status: "live",
+  });
+  const lanes = layout.items.map((i) => i.laneIndex);
+  assert.equal(
+    new Set(lanes).size,
+    4,
+    "Four runners at identical position must get 4 distinct lanes"
+  );
+
+  const root = path.resolve(process.cwd());
+  const hubSrc = fs.readFileSync(path.join(root, "src/features/race/RaceHubScreen.tsx"), "utf8");
+  assert.match(hubSrc, /paddingTop:\s*insets\.top/);
+  const createSrc = fs.readFileSync(
+    path.join(root, "src/features/race/CreateRoomScreen.tsx"),
+    "utf8"
+  );
+  assert.match(createSrc, /paddingTop:\s*insets\.top/);
+
+  const topStripSrc = fs.readFileSync(
+    path.join(root, "src/features/liverace/LiveTopStrip.tsx"),
+    "utf8"
+  );
+  assert.match(topStripSrc, /flexWrap:\s*"wrap"/);
+  assert.match(topStripSrc, /flexShrink:\s*0/);
+
+  const stringsSrc = fs.readFileSync(path.join(root, "src/features/liverace/strings.ts"), "utf8");
+  assert.match(stringsSrc, /Results update automatically/);
+  assert.doesNotMatch(stringsSrc, /\b\d+\s*(sec|second|min|minute|hour|day)/i);
+});
+
+test("Lost run safeguards: server left status never skips upload, recovery hosts & WS reconnect/watchdog exist, track distance matches upload", () => {
+  const root = path.resolve(process.cwd());
+  const liveRaceSrc = fs.readFileSync(
+    path.join(root, "src/features/liverace/LiveRaceScreen.tsx"),
+    "utf8"
+  );
+  assert.doesNotMatch(liveRaceSrc, /meRunnerStatus\s*===\s*"left"/);
+  assert.doesNotMatch(liveRaceSrc, /meRes\?\.status\s*===\s*"left"/);
+  assert.match(liveRaceSrc, /explicitlyLeft/);
+  assert.match(liveRaceSrc, /sumTrackDistanceMeters/);
+  assert.match(liveRaceSrc, /isCheckingFinishedRoomRef/);
+
+  const useLiveRaceSrc = fs.readFileSync(
+    path.join(root, "src/features/liverace/useLiveRace.ts"),
+    "utf8"
+  );
+  assert.match(useLiveRaceSrc, /ensureConnected/);
+  assert.match(useLiveRaceSrc, /Heartbeat timeout/);
+  assert.match(useLiveRaceSrc, /wsConnectTick/);
+
+  const rootLayoutSrc = fs.readFileSync(path.join(root, "src/app/_layout.tsx"), "utf8");
+  assert.match(rootLayoutSrc, /SafeAreaProvider/);
+  assert.match(rootLayoutSrc, /RaceSessionRecoveryHost/);
+
+  const lobbySrc = fs.readFileSync(path.join(root, "src/features/race/LobbyScreen.tsx"), "utf8");
+  assert.match(lobbySrc, /room\.status\s*===\s*"finished"/);
+
+  const hubSrc = fs.readFileSync(path.join(root, "src/features/race/RaceHubScreen.tsx"), "utf8");
+  assert.match(hubSrc, /Resume live race/);
 });

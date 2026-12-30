@@ -6,14 +6,16 @@ import { AppBottomSheet, TelemetryText } from "@/components";
 import { COLORS, FONT_FAMILIES, RADII, SPACING } from "@/theme/tokens";
 import {
   formatRunnerRankLabel,
+  formatRunnerTrackDistance,
   getLiveRunnerHexColor,
   getRunnerStatusMeta,
   getRunnerVerificationPresentation,
 } from "./liveRaceLogic";
-import type { TrackClusterItem } from "./types";
+import type { LiveRaceMeta, TrackClusterItem } from "./types";
 
 export interface ClusterSheetProps {
   cluster: TrackClusterItem | null;
+  raceMeta?: LiveRaceMeta | null;
   onClose: () => void;
 }
 
@@ -23,7 +25,7 @@ function formatClusterGap(gapM: number): string {
   return `${Math.round(Math.abs(gapM))} m behind`;
 }
 
-export function ClusterSheet({ cluster, onClose }: ClusterSheetProps) {
+export function ClusterSheet({ cluster, raceMeta, onClose }: ClusterSheetProps) {
   const sheetRef = useRef<BottomSheetModal>(null);
   const wasPresentedRef = useRef(false);
 
@@ -150,9 +152,9 @@ export function ClusterSheet({ cluster, onClose }: ClusterSheetProps) {
                 variant="headlineMd"
                 color={COLORS.electricCyan}
                 tabular
-                style={{ fontFamily: FONT_FAMILIES.displayBold, fontSize: 20 }}
+                style={{ fontFamily: FONT_FAMILIES.displayBold, fontSize: 18, flexShrink: 0 }}
               >
-                {Math.round(runner.progressPct)}%
+                {formatRunnerTrackDistance(runner.distanceM, raceMeta)}
               </TelemetryText>
             </View>
           );

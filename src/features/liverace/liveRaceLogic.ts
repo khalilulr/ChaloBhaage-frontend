@@ -65,9 +65,9 @@ export function getLiveRunnerHexColor(colorKey?: string | null): string {
 }
 
 export function getRunnerStatusMeta(status: LiveRunnerStatus): {
-  kind: "active" | "disconnected" | "left" | "finished" | "unknown";
+  kind: "active" | "disconnected" | "left" | "finished" | "dnf" | "unknown";
   label: string;
-  iconName: "directions-run" | "cloud-off" | "logout" | "flag" | "help-outline";
+  iconName: "directions-run" | "cloud-off" | "logout" | "flag" | "timer-off" | "help-outline";
   accentHex: string;
 } {
   const normalized = (status ?? "").trim().toLowerCase();
@@ -82,7 +82,7 @@ export function getRunnerStatusMeta(status: LiveRunnerStatus): {
   if (normalized === "disconnected") {
     return {
       kind: "disconnected",
-      label: "Offline",
+      label: "Disconnected",
       iconName: "cloud-off",
       accentHex: "#F59E0B",
     };
@@ -101,6 +101,14 @@ export function getRunnerStatusMeta(status: LiveRunnerStatus): {
       label: "Finished",
       iconName: "flag",
       accentHex: "#C8FF00",
+    };
+  }
+  if (normalized === "dnf") {
+    return {
+      kind: "dnf",
+      label: "DNF",
+      iconName: "timer-off",
+      accentHex: "#94A3B8",
     };
   }
   const safe = normalized ? normalized.toUpperCase() : "STATUS";
@@ -431,6 +439,63 @@ export function formatDistanceKmValue(distanceM: number): string {
   return (distanceM / 1000).toFixed(2);
 }
 
+export function formatRunnerTrackDistance(
+  distanceM: number,
+  raceMeta?: LiveRaceMeta | null
+): string {
+  const safeM = Number.isFinite(distanceM) && distanceM > 0 ? distanceM : 0;
+  if (raceMeta?.type === "timed") {
+    return `${Math.round(safeM)} m`;
+  }
+  return `${formatDistanceKmValue(safeM)} km`;
+}
+
+function formatAxisKmNumber(valueKm: number): string {
+  if (!Number.isFinite(valueKm) || valueKm <= 0) return "0";
+  const rounded = valueKm >= 10 ? Number(valueKm.toFixed(1)) : Number(valueKm.toFixed(2));
+  return String(rounded);
+}
+
+export function buildTrackAxisTicks(
+  runners: readonly LiveRunnerStanding[],
+  raceMeta?: LiveRaceMeta | null
+): string[] {
+  const fractions = [0, 0.25, 0.5, 0.75, 1] as const;
+
+  if (raceMeta?.type === "timed") {
+    const leaderDistanceM = runners.reduce(
+      (max, r) => Math.max(max, Number.isFinite(r.distanceM) ? Math.max(0, r.distanceM) : 0),
+      0
+    );
+    const maxM = Math.max(0, Math.round(leaderDistanceM));
+    return fractions.map((frac, idx) => {
+      const val = Math.round(maxM * frac);
+      if (idx === 0) return "0 m";
+      if (idx === fractions.length - 1) return `${val} m`;
+      return `${val}`;
+    });
+  }
+
+  let targetKm = 0;
+  if (raceMeta && Number.isFinite(raceMeta.target) && raceMeta.target > 0) {
+    targetKm =
+      raceMeta.unit.trim().toLowerCase() === "m" ? raceMeta.target / 1000 : raceMeta.target;
+  } else {
+    const leaderDistanceM = runners.reduce(
+      (max, r) => Math.max(max, Number.isFinite(r.distanceM) ? Math.max(0, r.distanceM) : 0),
+      0
+    );
+    targetKm = leaderDistanceM > 0 ? leaderDistanceM / 1000 : 1;
+  }
+
+  return fractions.map((frac, idx) => {
+    const valKm = targetKm * frac;
+    if (idx === 0) return "0 km";
+    if (idx === fractions.length - 1) return `${formatAxisKmNumber(valKm)} km`;
+    return formatAxisKmNumber(valKm);
+  });
+}
+
 /**
  * Formats server `gap_to_me_m` relative to caller:
  * Backend verified (`live-standings.ts`): `gap_to_me_m = r.distance_m - meDistanceM`,
@@ -453,10 +518,13 @@ export function computeGapChipsFromStandings(
     ];
     if (chasers[0]) {
       const m = Math.max(1, Math.round(Math.abs(chasers[0].gapToMeM)));
+      const gapLabel = `${m} m behind`;
       chips.push({
         kind: "behind",
         runnerId: chasers[0].runnerId,
-        text: `${chasers[0].displayName} ${m} m behind`,
+        text: `${chasers[0].displayName} ${gapLabel}`,
+        runnerName: chasers[0].displayName,
+        gapLabel,
       });
     }
     return chips;
@@ -473,18 +541,24 @@ export function computeGapChipsFromStandings(
   const chips: LiveGapChip[] = [];
   if (aheadRunners[0]) {
     const m = Math.max(1, Math.round(aheadRunners[0].gapToMeM));
+    const gapLabel = `+${m} m ahead`;
     chips.push({
       kind: "ahead",
       runnerId: aheadRunners[0].runnerId,
-      text: `${aheadRunners[0].displayName} +${m} m ahead`,
+      text: `${aheadRunners[0].displayName} ${gapLabel}`,
+      runnerName: aheadRunners[0].displayName,
+      gapLabel,
     });
   }
   if (behindRunners[0]) {
     const m = Math.max(1, Math.round(Math.abs(behindRunners[0].gapToMeM)));
+    const gapLabel = `${m} m behind`;
     chips.push({
       kind: "behind",
       runnerId: behindRunners[0].runnerId,
-      text: `${behindRunners[0].displayName} ${m} m behind`,
+      text: `${behindRunners[0].displayName} ${gapLabel}`,
+      runnerName: behindRunners[0].displayName,
+      gapLabel,
     });
   }
 
@@ -492,11 +566,19 @@ export function computeGapChipsFromStandings(
 }
 
 const CLUSTER_BUCKET_PCT = 6;
-const STAGGER_THRESHOLD_PCT = 8.5;
-const LANE_COUNT = 3;
+const STAGGER_THRESHOLD_PCT = 22;
+const LANE_COUNT = 4;
 
 function assignVerticalStagger(items: TrackLayoutItem[]): TrackLayoutItem[] {
-  const sorted = [...items].sort((a, b) => a.progressPct - b.progressPct);
+  const sorted = [...items].sort((a, b) => {
+    if (Math.abs(a.progressPct - b.progressPct) > 0.01) {
+      return a.progressPct - b.progressPct;
+    }
+    const aPriority = a.kind === "single" ? (a.isLeader ? 0 : a.isYou ? 1 : 2) : 3;
+    const bPriority = b.kind === "single" ? (b.isLeader ? 0 : b.isYou ? 1 : 2) : 3;
+    if (aPriority !== bPriority) return aPriority - bPriority;
+    return a.id.localeCompare(b.id);
+  });
   const lastPctInLane = Array.from({ length: LANE_COUNT }, () => Number.NEGATIVE_INFINITY);
 
   return sorted.map((item) => {
@@ -525,21 +607,44 @@ function assignVerticalStagger(items: TrackLayoutItem[]): TrackLayoutItem[] {
 }
 
 /**
- * Computes horizontal track nodes strictly from server `progress_pct` & `rank`.
+ * Computes horizontal track nodes strictly from server data (never device GPS for other runners):
+ * - Distance races: placement by server `progress_pct`; axis in km from server `target`.
+ * - Timed races: server `progress_pct` reflects elapsed time, so placement & axis use server
+ *   `distance_m` relative to the leader (`0 m` to leader's `distance_m`).
  * - Beyond 8 runners: groups close non-YOU, non-leader runners into "+N" cluster chips.
  * - Never merges YOU or the race leader (`rank === 1`).
  * - Shows rank numbers when 6 or fewer runners.
  */
 export function computeTrackLayout(
   runners: readonly LiveRunnerStanding[],
-  meRunnerId: string | null
+  meRunnerId: string | null,
+  raceMeta?: LiveRaceMeta | null
 ): TrackLayoutResult {
+  const axisTicks = buildTrackAxisTicks(runners, raceMeta);
   if (runners.length === 0) {
-    return { items: [], showRankNumbers: true, leaderPct: 0 };
+    return { items: [], showRankNumbers: true, leaderPct: 0, axisTicks };
   }
 
+  const isTimed = raceMeta?.type === "timed";
+  const leaderDistanceM = runners.reduce(
+    (max, r) => Math.max(max, Number.isFinite(r.distanceM) ? Math.max(0, r.distanceM) : 0),
+    0
+  );
+  const resolvePositionPct = (runner: LiveRunnerStanding): number => {
+    if (isTimed) {
+      if (leaderDistanceM <= 0) return 0;
+      const safeDist = Number.isFinite(runner.distanceM) ? Math.max(0, runner.distanceM) : 0;
+      return Math.min(100, Math.max(0, (safeDist / leaderDistanceM) * 100));
+    }
+    return Number.isFinite(runner.progressPct) ? Math.min(100, Math.max(0, runner.progressPct)) : 0;
+  };
+
   const showRankNumbers = runners.length <= 6;
-  const leaderPct = runners.reduce((max, r) => Math.max(max, r.progressPct), 0);
+  const leaderPct = isTimed
+    ? leaderDistanceM > 0
+      ? 100
+      : 0
+    : runners.reduce((max, r) => Math.max(max, resolvePositionPct(r)), 0);
   const leaderId =
     runners.find((r) => r.rank === 1 && r.verificationState !== "disqualified")?.runnerId ??
     runners[0].runnerId;
@@ -560,7 +665,7 @@ export function computeTrackLayout(
         runner,
         isYou,
         isLeader,
-        progressPct: runner.progressPct,
+        progressPct: resolvePositionPct(runner),
         laneIndex: 0,
       });
     } else {
@@ -571,9 +676,10 @@ export function computeTrackLayout(
   if (shouldCluster && clusterCandidates.length > 0) {
     const buckets = new Map<number, LiveRunnerStanding[]>();
     for (const r of clusterCandidates) {
+      const posPct = resolvePositionPct(r);
       const bin = Math.min(
         Math.floor(100 / CLUSTER_BUCKET_PCT),
-        Math.max(0, Math.floor(r.progressPct / CLUSTER_BUCKET_PCT))
+        Math.max(0, Math.floor(posPct / CLUSTER_BUCKET_PCT))
       );
       const list = buckets.get(bin);
       if (list) {
@@ -588,7 +694,7 @@ export function computeTrackLayout(
         const ordered = [...group].sort(
           (a, b) => (a.rank ?? Number.MAX_SAFE_INTEGER) - (b.rank ?? Number.MAX_SAFE_INTEGER)
         );
-        const avgPct = ordered.reduce((sum, r) => sum + r.progressPct, 0) / ordered.length;
+        const avgPct = ordered.reduce((sum, r) => sum + resolvePositionPct(r), 0) / ordered.length;
         singles.push({
           kind: "cluster",
           id: `cluster_${bin}_${ordered[0].runnerId}`,
@@ -605,7 +711,7 @@ export function computeTrackLayout(
           runner: sole,
           isYou: false,
           isLeader: false,
-          progressPct: sole.progressPct,
+          progressPct: resolvePositionPct(sole),
           laneIndex: 0,
         });
       }
@@ -616,6 +722,7 @@ export function computeTrackLayout(
     items: assignVerticalStagger(singles),
     showRankNumbers,
     leaderPct,
+    axisTicks,
   };
 }
 

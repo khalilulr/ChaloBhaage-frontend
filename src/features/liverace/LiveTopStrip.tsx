@@ -50,54 +50,27 @@ export function LiveTopStrip({
         borderRadius: RADII.lg,
         paddingHorizontal: SPACING.md,
         paddingVertical: SPACING.sm,
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "space-between",
-        gap: SPACING.sm,
+        gap: SPACING.xs,
       }}
     >
-      <View style={{ flexDirection: "row", alignItems: "center", gap: SPACING.sm, flexShrink: 1 }}>
+      <View
+        style={{
+          flexDirection: "row",
+          flexWrap: "wrap",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: SPACING.xs,
+        }}
+      >
         <TelemetryText
           variant="labelSm"
           color={COLORS.textSecondary}
           uppercase
           numberOfLines={1}
-          style={{ fontSize: 13, letterSpacing: 0.6 }}
+          style={{ fontSize: 13, letterSpacing: 0.6, flexShrink: 1, minWidth: 0 }}
         >
           {formatRaceTargetBadge(raceMeta)}
         </TelemetryText>
-        <TelemetryText
-          variant="headlineMd"
-          color={COLORS.textPrimary}
-          tabular
-          style={{ fontFamily: FONT_FAMILIES.displayBold, fontSize: 22, lineHeight: 24 }}
-        >
-          {formatElapsedClock(elapsedSec)}
-        </TelemetryText>
-      </View>
-
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-        {!isResultsOnly ? (
-          <View
-            accessible
-            accessibilityLabel={`Position ${myRank ?? "--"} of ${totalRunners || "--"}`}
-            style={{
-              paddingHorizontal: 10,
-              paddingVertical: 4,
-              borderRadius: RADII.full,
-              backgroundColor: COLORS.primary,
-            }}
-          >
-            <TelemetryText
-              variant="labelSm"
-              color={COLORS.onPrimary}
-              tabular
-              style={{ fontFamily: FONT_FAMILIES.headlineBold, fontSize: 13 }}
-            >
-              {myRank !== null && totalRunners > 0 ? `POS #${myRank} / ${totalRunners}` : "POS —"}
-            </TelemetryText>
-          </View>
-        ) : null}
 
         <View
           accessible
@@ -112,6 +85,7 @@ export function LiveTopStrip({
             backgroundColor: COLORS.elevated,
             borderWidth: 1,
             borderColor: statusColor,
+            flexShrink: 0,
           }}
         >
           <MaterialIcons name={statusIcon} size={14} color={statusColor} />
@@ -123,6 +97,55 @@ export function LiveTopStrip({
             {statusLabel}
           </TelemetryText>
         </View>
+      </View>
+
+      <View
+        style={{
+          flexDirection: "row",
+          flexWrap: "wrap",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: SPACING.xs,
+        }}
+      >
+        <TelemetryText
+          variant="headlineMd"
+          color={COLORS.textPrimary}
+          tabular
+          style={{
+            fontFamily: FONT_FAMILIES.displayBold,
+            fontSize: 26,
+            lineHeight: 30,
+            flexShrink: 0,
+          }}
+        >
+          {formatElapsedClock(elapsedSec)}
+        </TelemetryText>
+
+        {!isResultsOnly ? (
+          <View
+            accessible
+            accessibilityLabel={`Position ${myRank ?? "--"} of ${totalRunners || "--"}`}
+            style={{
+              paddingHorizontal: 10,
+              paddingVertical: 4,
+              borderRadius: RADII.full,
+              backgroundColor: COLORS.primary,
+              flexShrink: 1,
+              maxWidth: "100%",
+            }}
+          >
+            <TelemetryText
+              variant="labelSm"
+              color={COLORS.onPrimary}
+              tabular
+              numberOfLines={1}
+              style={{ fontFamily: FONT_FAMILIES.headlineBold, fontSize: 13 }}
+            >
+              {myRank !== null && totalRunners > 0 ? `POS #${myRank} / ${totalRunners}` : "POS —"}
+            </TelemetryText>
+          </View>
+        ) : null}
       </View>
     </View>
   );

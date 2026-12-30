@@ -116,7 +116,15 @@ export function CreateRoomScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: COLORS.canvas }}>
-      <ScreenHeader title={RACE_STRINGS.createTitle} onBackPress={handleBack} />
+      <View
+        style={{
+          paddingTop: insets.top + SPACING.md,
+          paddingHorizontal: SPACING.lg,
+          paddingBottom: SPACING.xs,
+        }}
+      >
+        <ScreenHeader title={RACE_STRINGS.createTitle} onBackPress={handleBack} />
+      </View>
 
       <ScrollView
         showsVerticalScrollIndicator={false}

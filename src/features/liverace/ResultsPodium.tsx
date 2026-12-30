@@ -52,38 +52,53 @@ export function ResultsPodium({ results }: ResultsPodiumProps) {
 
   if (slots.length === 0) return null;
 
-  const hasPendingVerification =
+  const hasPendingState =
     (results.pendingVerificationCount ?? 0) > 0 ||
-    results.runners.some(
-      (r) => r.verificationState === "pending" || r.verificationState === "under_review"
-    );
+    results.runners.some((r) => r.verificationState === "pending");
+  const hasUnderReviewState = results.runners.some((r) => r.verificationState === "under_review");
+  const hasPendingVerification = hasPendingState || hasUnderReviewState;
+  const pendingExplainText =
+    hasPendingState && hasUnderReviewState
+      ? LIVE_RACE_STRINGS.pendingAndReviewExplain
+      : hasUnderReviewState
+        ? LIVE_RACE_STRINGS.underReviewExplain
+        : LIVE_RACE_STRINGS.pendingVerificationExplain;
 
   return (
     <View style={{ gap: SPACING.xs }}>
       {hasPendingVerification ? (
-        <View
-          accessible
-          accessibilityLabel={LIVE_RACE_STRINGS.pendingVerificationChip}
-          style={{
-            alignSelf: "center",
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 5,
-            paddingHorizontal: 10,
-            paddingVertical: 4,
-            borderRadius: RADII.full,
-            backgroundColor: "rgba(245, 158, 11, 0.14)",
-            borderWidth: 1,
-            borderColor: "rgba(245, 158, 11, 0.45)",
-          }}
-        >
-          <MaterialIcons name="hourglass-top" size={13} color={COLORS.warning} />
-          <TelemetryText
-            variant="labelSm"
-            color={COLORS.warning}
-            style={{ fontFamily: FONT_FAMILIES.headlineBold, fontSize: 13 }}
+        <View style={{ alignItems: "center", gap: 4, paddingHorizontal: SPACING.sm }}>
+          <View
+            accessible
+            accessibilityLabel={`${LIVE_RACE_STRINGS.pendingVerificationChip}. ${pendingExplainText}`}
+            style={{
+              alignSelf: "center",
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 5,
+              paddingHorizontal: 10,
+              paddingVertical: 4,
+              borderRadius: RADII.full,
+              backgroundColor: "rgba(245, 158, 11, 0.14)",
+              borderWidth: 1,
+              borderColor: "rgba(245, 158, 11, 0.45)",
+            }}
           >
-            {LIVE_RACE_STRINGS.pendingVerificationChip}
+            <MaterialIcons name="hourglass-top" size={13} color={COLORS.warning} />
+            <TelemetryText
+              variant="labelSm"
+              color={COLORS.warning}
+              style={{ fontFamily: FONT_FAMILIES.headlineBold, fontSize: 13 }}
+            >
+              {LIVE_RACE_STRINGS.pendingVerificationChip}
+            </TelemetryText>
+          </View>
+          <TelemetryText
+            variant="bodySm"
+            color={COLORS.textSecondary}
+            style={{ fontSize: 13, textAlign: "center" }}
+          >
+            {pendingExplainText}
           </TelemetryText>
         </View>
       ) : null}

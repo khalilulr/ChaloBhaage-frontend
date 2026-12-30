@@ -13,25 +13,30 @@ import {
   computeGapChipsFromStandings,
   computeTrackLayout,
   formatRunnerRankLabel,
+  formatRunnerTrackDistance,
   getLiveRunnerHexColor,
   getRunnerStatusMeta,
   getRunnerVerificationPresentation,
 } from "./liveRaceLogic";
 import { LIVE_RACE_STRINGS } from "./strings";
-import type { LiveRunnerStanding, TrackClusterItem, TrackSingleItem } from "./types";
+import type { LiveRaceMeta, LiveRunnerStanding, TrackClusterItem, TrackSingleItem } from "./types";
 
 export interface RaceTrackPanelProps {
   runners: LiveRunnerStanding[];
   meRunnerId: string | null;
+  raceMeta?: LiveRaceMeta | null;
   overtakeTick: number;
   onOpenCluster: (cluster: TrackClusterItem) => void;
 }
 
-const LANE_TOP_PX = [14, 52, 90] as const;
+const LANE_PITCH_PX = 74;
+const LANE_TOP_PX = [4, 78, 152, 226] as const;
+const CROWN_SLOT_HEIGHT = 14;
 
 interface AnimatedSingleNodeProps {
   item: TrackSingleItem;
   trackWidth: number;
+  raceMeta?: LiveRaceMeta | null;
   showRankNumbers: boolean;
   overtakeTick: number;
 }
@@ -39,16 +44,21 @@ interface AnimatedSingleNodeProps {
 function AnimatedSingleNode({
   item,
   trackWidth,
+  raceMeta,
   showRankNumbers,
   overtakeTick,
 }: AnimatedSingleNodeProps) {
   const avatarHex = getLiveRunnerHexColor(item.runner.colorKey);
   const statusMeta = getRunnerStatusMeta(item.runner.status);
-  const size = item.isYou ? 36 : 28;
+  const size = item.isYou ? 34 : 28;
+  const nodeWidth = Math.max(size, item.isYou ? 44 : 40);
   const clampedPct = Math.max(0, Math.min(100, item.progressPct));
   const targetLeft = Math.max(
     4,
-    Math.min(trackWidth - size - 4, (clampedPct / 100) * Math.max(1, trackWidth - size - 8) + 4)
+    Math.min(
+      trackWidth - nodeWidth - 4,
+      (clampedPct / 100) * Math.max(1, trackWidth - nodeWidth - 8) + 4
+    )
   );
   const targetTop = LANE_TOP_PX[item.laneIndex % LANE_TOP_PX.length];
 
@@ -85,95 +95,105 @@ function AnimatedSingleNode({
   }));
 
   const isSpecialStatus = statusMeta.kind !== "active";
+  const distanceLabel = formatRunnerTrackDistance(item.runner.distanceM, raceMeta);
 
   return (
     <Animated.View
       accessible
-      accessibilityLabel={`${item.runner.displayName}${item.isYou ? " (You)" : ""}, ${item.runner.rank !== null ? `rank ${item.runner.rank}` : "Disqualified"}, ${Math.round(item.progressPct)} percent, ${statusMeta.label}`}
+      accessibilityLabel={`${item.runner.displayName}${item.isYou ? " (You)" : ""}, ${item.runner.rank !== null ? `rank ${item.runner.rank}` : "Disqualified"}, ${distanceLabel}, ${statusMeta.label}`}
       style={[
         {
           position: "absolute",
+          width: nodeWidth,
           alignItems: "center",
           zIndex: item.isYou ? 30 : item.isLeader ? 25 : 15,
         },
         animStyle,
       ]}
     >
-      {item.isYou ? (
-        <Animated.View
-          style={[
-            {
-              position: "absolute",
-              top: -4,
-              width: size + 8,
-              height: size + 8,
-              borderRadius: RADII.full,
-              borderWidth: 3,
-              borderColor: COLORS.primary,
-            },
-            glowStyle,
-          ]}
-        />
-      ) : null}
-
       <View
         style={{
-          width: size,
-          height: size,
-          borderRadius: RADII.full,
-          backgroundColor: COLORS.elevated,
-          borderWidth: item.isYou ? 2.5 : 2,
-          borderColor: item.isYou ? COLORS.primary : avatarHex,
+          height: CROWN_SLOT_HEIGHT,
           alignItems: "center",
-          justifyContent: "center",
+          justifyContent: "flex-end",
+          marginBottom: 1,
         }}
       >
-        <TelemetryText
-          variant="bodySm"
-          color={item.isYou ? COLORS.primary : COLORS.textPrimary}
-          style={{
-            fontFamily: FONT_FAMILIES.headlineBold,
-            fontSize: item.isYou ? 14 : 13,
-          }}
-        >
-          {showRankNumbers && item.runner.rank !== null
-            ? String(item.runner.rank)
-            : item.runner.initial}
-        </TelemetryText>
-
         {item.isLeader ? (
           <View
             style={{
-              position: "absolute",
-              top: -10,
               backgroundColor: COLORS.canvas,
               borderRadius: RADII.full,
-              paddingHorizontal: 2,
+              paddingHorizontal: 3,
             }}
           >
             <MaterialCommunityIcons name="crown" size={12} color={COLORS.royalGold} />
           </View>
         ) : null}
+      </View>
 
-        {isSpecialStatus ? (
-          <View
+      <View style={{ alignItems: "center", justifyContent: "center" }}>
+        {item.isYou ? (
+          <Animated.View
+            style={[
+              {
+                position: "absolute",
+                width: size + 8,
+                height: size + 8,
+                borderRadius: RADII.full,
+                borderWidth: 3,
+                borderColor: COLORS.primary,
+              },
+              glowStyle,
+            ]}
+          />
+        ) : null}
+
+        <View
+          style={{
+            width: size,
+            height: size,
+            borderRadius: RADII.full,
+            backgroundColor: COLORS.elevated,
+            borderWidth: item.isYou ? 2.5 : 2,
+            borderColor: item.isYou ? COLORS.primary : avatarHex,
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <TelemetryText
+            variant="bodySm"
+            color={item.isYou ? COLORS.primary : COLORS.textPrimary}
             style={{
-              position: "absolute",
-              right: -5,
-              bottom: -4,
-              width: 15,
-              height: 15,
-              borderRadius: RADII.full,
-              backgroundColor: COLORS.canvas,
-              borderWidth: 1,
-              borderColor: statusMeta.accentHex,
-              alignItems: "center",
-              justifyContent: "center",
+              fontFamily: FONT_FAMILIES.headlineBold,
+              fontSize: item.isYou ? 14 : 13,
             }}
           >
-            <MaterialIcons name={statusMeta.iconName} size={9} color={statusMeta.accentHex} />
-          </View>
-        ) : null}
+            {showRankNumbers && item.runner.rank !== null
+              ? String(item.runner.rank)
+              : item.runner.initial}
+          </TelemetryText>
+
+          {isSpecialStatus ? (
+            <View
+              style={{
+                position: "absolute",
+                right: -5,
+                bottom: -4,
+                width: 15,
+                height: 15,
+                borderRadius: RADII.full,
+                backgroundColor: COLORS.canvas,
+                borderWidth: 1,
+                borderColor: statusMeta.accentHex,
+                alignItems: "center",
+                justifyContent: "center",
+              }}
+            >
+              <MaterialIcons name={statusMeta.iconName} size={9} color={statusMeta.accentHex} />
+            </View>
+          ) : null}
+        </View>
       </View>
 
       {item.isYou ? (
@@ -195,13 +215,25 @@ function AnimatedSingleNode({
           </TelemetryText>
         </View>
       ) : isSpecialStatus ? (
-        <TelemetryText
-          variant="labelSm"
-          color={statusMeta.accentHex}
-          style={{ fontSize: 10, lineHeight: 12, marginTop: 1 }}
+        <View
+          style={{
+            marginTop: 2,
+            paddingHorizontal: 4,
+            paddingVertical: 1,
+            borderRadius: RADII.sm,
+            backgroundColor: COLORS.canvas,
+            minWidth: 78,
+            alignItems: "center",
+          }}
         >
-          {statusMeta.label}
-        </TelemetryText>
+          <TelemetryText
+            variant="labelSm"
+            color={statusMeta.accentHex}
+            style={{ fontSize: 10, lineHeight: 12, textAlign: "center" }}
+          >
+            {statusMeta.label}
+          </TelemetryText>
+        </View>
       ) : null}
     </Animated.View>
   );
@@ -210,19 +242,21 @@ function AnimatedSingleNode({
 function AnimatedClusterNode({
   item,
   trackWidth,
+  raceMeta,
   onPress,
 }: {
   item: TrackClusterItem;
   trackWidth: number;
+  raceMeta?: LiveRaceMeta | null;
   onPress: () => void;
 }) {
-  const chipW = 36;
+  const chipW = 40;
   const clampedPct = Math.max(0, Math.min(100, item.progressPct));
   const targetLeft = Math.max(
     4,
     Math.min(trackWidth - chipW - 4, (clampedPct / 100) * Math.max(1, trackWidth - chipW - 8) + 4)
   );
-  const targetTop = LANE_TOP_PX[item.laneIndex % LANE_TOP_PX.length];
+  const targetTop = LANE_TOP_PX[item.laneIndex % LANE_TOP_PX.length] + CROWN_SLOT_HEIGHT;
 
   const leftVal = useSharedValue(targetLeft);
   const topVal = useSharedValue(targetTop);
@@ -237,14 +271,20 @@ function AnimatedClusterNode({
     top: topVal.value,
   }));
 
+  const avgDistanceM =
+    item.runners.length > 0
+      ? item.runners.reduce((acc, r) => acc + r.distanceM, 0) / item.runners.length
+      : 0;
+  const distLabel = formatRunnerTrackDistance(avgDistanceM, raceMeta);
+
   return (
     <Animated.View style={[{ position: "absolute", zIndex: 20 }, animStyle]}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${item.count} runners grouped around ${Math.round(item.progressPct)} percent. Tap to inspect.`}
+        accessibilityLabel={`${item.count} runners grouped around ${distLabel}. Tap to inspect.`}
         onPress={onPress}
         style={{
-          minWidth: 36,
+          minWidth: 40,
           minHeight: 36,
           paddingHorizontal: 8,
           borderRadius: RADII.full,
@@ -270,15 +310,18 @@ function AnimatedClusterNode({
 export function RaceTrackPanel({
   runners,
   meRunnerId,
+  raceMeta,
   overtakeTick,
   onOpenCluster,
 }: RaceTrackPanelProps) {
   const [trackWidth, setTrackWidth] = useState(310);
-  const layout = computeTrackLayout(runners, meRunnerId);
+  const layout = computeTrackLayout(runners, meRunnerId, raceMeta);
   const gapChips = computeGapChipsFromStandings(runners, meRunnerId);
   const orderedRunners = [...runners].sort(
     (a, b) => (a.rank ?? Number.MAX_SAFE_INTEGER) - (b.rank ?? Number.MAX_SAFE_INTEGER)
   );
+  const maxLaneIndex = layout.items.reduce((max, item) => Math.max(max, item.laneIndex), 0);
+  const trackCanvasHeight = Math.max(96, (maxLaneIndex + 1) * LANE_PITCH_PX + 20);
 
   return (
     <Card variant="surface" padding={SPACING.md} style={{ gap: SPACING.gap }}>
@@ -318,15 +361,15 @@ export function RaceTrackPanel({
             const w = Math.floor(e.nativeEvent.layout.width);
             if (w > 40) setTrackWidth(w);
           }}
-          style={{ height: 136, width: "100%", position: "relative" }}
+          style={{ height: trackCanvasHeight, width: "100%", position: "relative" }}
         >
           <View
             style={{
               position: "absolute",
               left: 0,
               right: 0,
-              top: 63,
-              height: 10,
+              bottom: 4,
+              height: 8,
               borderRadius: RADII.full,
               backgroundColor: COLORS.elevated,
               borderWidth: 1,
@@ -338,7 +381,7 @@ export function RaceTrackPanel({
               style={{
                 width: `${Math.max(0, Math.min(100, layout.leaderPct))}%`,
                 height: "100%",
-                backgroundColor: "rgba(200, 255, 0, 0.28)",
+                backgroundColor: "rgba(200, 255, 0, 0.35)",
               }}
             />
           </View>
@@ -349,6 +392,7 @@ export function RaceTrackPanel({
                 key={item.id}
                 item={item}
                 trackWidth={trackWidth}
+                raceMeta={raceMeta}
                 onPress={() => onOpenCluster(item)}
               />
             ) : (
@@ -356,6 +400,7 @@ export function RaceTrackPanel({
                 key={item.id}
                 item={item}
                 trackWidth={trackWidth}
+                raceMeta={raceMeta}
                 showRankNumbers={layout.showRankNumbers}
                 overtakeTick={overtakeTick}
               />
@@ -370,10 +415,18 @@ export function RaceTrackPanel({
             borderTopWidth: 1,
             borderTopColor: COLORS.borderSubtle,
             paddingTop: 4,
+            gap: 4,
           }}
         >
-          {["0%", "25%", "50%", "75%", "100%"].map((tick) => (
-            <TelemetryText key={tick} variant="labelSm" color={COLORS.textSecondary} tabular>
+          {layout.axisTicks.map((tick, idx) => (
+            <TelemetryText
+              key={`${idx}_${tick}`}
+              variant="labelSm"
+              color={COLORS.textSecondary}
+              tabular
+              numberOfLines={1}
+              style={{ flexShrink: 1 }}
+            >
               {tick}
             </TelemetryText>
           ))}
@@ -409,16 +462,49 @@ export function RaceTrackPanel({
                   backgroundColor: COLORS.elevated,
                   borderWidth: 1,
                   borderColor: COLORS.borderSubtle,
+                  maxWidth: "100%",
                 }}
               >
                 <MaterialIcons name={chipIcon} size={14} color={chipColor} />
-                <TelemetryText
-                  variant="bodySm"
-                  color={chipColor}
-                  style={{ fontFamily: FONT_FAMILIES.headlineSemiBold, fontSize: 13 }}
-                >
-                  {chip.text}
-                </TelemetryText>
+                {chip.runnerName && chip.gapLabel ? (
+                  <View
+                    style={{ flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 1 }}
+                  >
+                    <TelemetryText
+                      variant="bodySm"
+                      color={chipColor}
+                      numberOfLines={1}
+                      style={{
+                        fontFamily: FONT_FAMILIES.headlineSemiBold,
+                        fontSize: 13,
+                        flexShrink: 1,
+                      }}
+                    >
+                      {chip.runnerName}
+                    </TelemetryText>
+                    <TelemetryText
+                      variant="bodySm"
+                      color={chipColor}
+                      tabular
+                      style={{
+                        fontFamily: FONT_FAMILIES.headlineSemiBold,
+                        fontSize: 13,
+                        flexShrink: 0,
+                      }}
+                    >
+                      {chip.gapLabel}
+                    </TelemetryText>
+                  </View>
+                ) : (
+                  <TelemetryText
+                    variant="bodySm"
+                    color={chipColor}
+                    numberOfLines={1}
+                    style={{ fontFamily: FONT_FAMILIES.headlineSemiBold, fontSize: 13 }}
+                  >
+                    {chip.text}
+                  </TelemetryText>
+                )}
               </View>
             );
           })}
@@ -442,7 +528,15 @@ export function RaceTrackPanel({
               ? getRunnerVerificationPresentation(r.verificationState, r.status)
               : null;
             const rankLabel = formatRunnerRankLabel(r.rank, r.verificationState);
+            const distanceLabel = formatRunnerTrackDistance(r.distanceM, raceMeta);
             const dotColor = getLiveRunnerHexColor(r.colorKey);
+            const nameColor =
+              verifMeta?.key === "disqualified"
+                ? COLORS.textSecondary
+                : isYou
+                  ? COLORS.primary
+                  : COLORS.textPrimary;
+
             return (
               <View
                 key={r.runnerId}
@@ -461,6 +555,7 @@ export function RaceTrackPanel({
                       : isYou
                         ? COLORS.primary
                         : COLORS.borderSubtle,
+                  maxWidth: 260,
                 }}
               >
                 <View
@@ -473,17 +568,40 @@ export function RaceTrackPanel({
                 />
                 <TelemetryText
                   variant="bodySm"
-                  color={
-                    verifMeta?.key === "disqualified"
-                      ? COLORS.textSecondary
-                      : isYou
-                        ? COLORS.primary
-                        : COLORS.textPrimary
-                  }
+                  color={nameColor}
                   tabular
-                  style={{ fontFamily: FONT_FAMILIES.headlineSemiBold, fontSize: 13 }}
+                  style={{
+                    fontFamily: FONT_FAMILIES.headlineSemiBold,
+                    fontSize: 13,
+                    flexShrink: 0,
+                  }}
                 >
-                  {rankLabel} {r.displayName} {Math.round(r.progressPct)}%
+                  {rankLabel}
+                </TelemetryText>
+                <TelemetryText
+                  variant="bodySm"
+                  color={nameColor}
+                  numberOfLines={1}
+                  style={{
+                    fontFamily: FONT_FAMILIES.headlineSemiBold,
+                    fontSize: 13,
+                    flexShrink: 1,
+                    maxWidth: 112,
+                  }}
+                >
+                  {r.displayName}
+                </TelemetryText>
+                <TelemetryText
+                  variant="bodySm"
+                  color={COLORS.textSecondary}
+                  tabular
+                  style={{
+                    fontFamily: FONT_FAMILIES.headlineSemiBold,
+                    fontSize: 13,
+                    flexShrink: 0,
+                  }}
+                >
+                  {distanceLabel}
                 </TelemetryText>
                 {verifMeta ? (
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
